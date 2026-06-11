@@ -1,0 +1,18 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  color-scheme: light;
+}
+
+body {
+  @apply bg-shell text-ink antialiased;
+}
+
+.app-grid {
+  background-image:
+    linear-gradient(to right, rgba(23, 32, 51, 0.06) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(23, 32, 51, 0.06) 1px, transparent 1px);
+  background-size: 32px 32px;
+}

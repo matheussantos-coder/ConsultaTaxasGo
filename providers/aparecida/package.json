@@ -1,0 +1,20 @@
+{
+  "name": "@fiscal/provider-aparecida",
+  "version": "0.0.1",
+  "private": true,
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "dependencies": {
+    "@fiscal/shared": "workspace:*",
+    "@nestjs/common": "^10.4.15",
+    "playwright": "^1.54.2"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "lint": "eslint \"src/**/*.ts\"",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.21"
+  }
+}

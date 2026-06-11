@@ -1,0 +1,147 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: fiscal-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    ports:
+      - "5432:5432"
+    volumes:
+      - fiscal-postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks:
+      - fiscal-network
+
+  redis:
+    image: redis:7-alpine
+    container_name: fiscal-redis
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    ports:
+      - "6379:6379"
+    volumes:
+      - fiscal-redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks:
+      - fiscal-network
+
+  api:
+    build:
+      context: .
+      dockerfile: infra/docker/api.Dockerfile
+    container_name: fiscal-gateway-api
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL: ${DATABASE_URL}
+      POSTGRES_HOST: ${POSTGRES_HOST:-postgres}
+      REDIS_URL: ${REDIS_URL}
+      REDIS_HOST: ${REDIS_HOST:-redis}
+      API_PORT: ${API_PORT:-3001}
+      SERVICE_NAME_API: ${SERVICE_NAME_API:-fiscal-gateway-api}
+      EVIDENCE_STORAGE_ROOT: /app/storage/evidences
+      REVERSE_ENGINEERING_STORAGE_ROOT: /app/storage
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    ports:
+      - "3001:3001"
+    volumes:
+      - fiscal-evidences-data:/app/storage/evidences
+      - fiscal-traces-data:/app/storage/traces
+      - fiscal-html-data:/app/storage/html
+      - fiscal-har-data:/app/storage/har
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3001/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+    networks:
+      - fiscal-network
+
+  worker:
+    build:
+      context: .
+      dockerfile: infra/docker/worker.Dockerfile
+    container_name: fiscal-worker
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL: ${DATABASE_URL}
+      POSTGRES_HOST: ${POSTGRES_HOST:-postgres}
+      REDIS_URL: ${REDIS_URL}
+      REDIS_HOST: ${REDIS_HOST:-redis}
+      SERVICE_NAME_WORKER: ${SERVICE_NAME_WORKER:-fiscal-worker}
+      EVIDENCE_STORAGE_ROOT: /app/storage/evidences
+      REVERSE_ENGINEERING_STORAGE_ROOT: /app/storage
+      NOPECHA_EXTENSION_PATH: ${NOPECHA_EXTENSION_CONTAINER_PATH:-/app/storage/browser-extensions/nopecha}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      api:
+        condition: service_healthy
+    networks:
+      - fiscal-network
+    volumes:
+      - fiscal-evidences-data:/app/storage/evidences
+      - fiscal-traces-data:/app/storage/traces
+      - fiscal-html-data:/app/storage/html
+      - fiscal-har-data:/app/storage/har
+      - "${NOPECHA_EXTENSION_PATH:-./storage/browser-extensions/nopecha-placeholder}:${NOPECHA_EXTENSION_CONTAINER_PATH:-/app/storage/browser-extensions/nopecha}:ro"
+    ports:
+      - "6080:6080"
+
+  frontend:
+    build:
+      context: .
+      dockerfile: infra/docker/frontend.Dockerfile
+    container_name: fiscal-admin
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:3001}
+      NEXT_PUBLIC_ADMIN_REQUIRE_AUTH: ${ADMIN_REQUIRE_AUTH:-true}
+      NEXT_PUBLIC_ADMIN_DEMO_AUTH_ENABLED: ${ADMIN_DEMO_AUTH_ENABLED:-false}
+      PORT: ${FRONTEND_PORT:-3000}
+    depends_on:
+      api:
+        condition: service_started
+    ports:
+      - "3000:3000"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3000 || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+    networks:
+      - fiscal-network
+
+networks:
+  fiscal-network:
+    driver: bridge
+
+volumes:
+  fiscal-postgres-data:
+  fiscal-redis-data:
+  fiscal-evidences-data:
+  fiscal-traces-data:
+  fiscal-html-data:
+  fiscal-har-data:

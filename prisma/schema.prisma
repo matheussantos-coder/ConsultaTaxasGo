@@ -1,0 +1,840 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  ADMIN
+  OPERATOR
+  ANALYST
+  SUPPORT
+  SYSTEM
+}
+
+enum WorkspaceStatus {
+  ACTIVE
+  INACTIVE
+}
+
+enum ProviderStatus {
+  ACTIVE
+  INACTIVE
+}
+
+enum ClientStatus {
+  ACTIVE
+  INACTIVE
+}
+
+enum ClientDocumentType {
+  CPF
+  CNPJ
+}
+
+enum ClientContactRole {
+  FINANCE
+  ADMIN
+  OWNER
+  OTHER
+}
+
+enum ClientProviderAccountStatus {
+  ACTIVE
+  INACTIVE
+}
+
+enum EmailDispatchStatus {
+  PENDING
+  READY
+  DRY_RUN
+  SENDING
+  ACCEPTED
+  DELIVERED
+  BOUNCED
+  OPENED
+  FAILED
+  CANCELLED
+}
+
+enum EmailChannel {
+  EMAIL
+}
+
+enum EmailAttachmentSourceType {
+  CONSULTATION_EVIDENCE
+  STORAGE_PATH
+  GENERATED_REPORT
+}
+
+enum EmailAttachmentIntent {
+  INLINE
+  ATTACHMENT
+  LINK_ONLY
+}
+
+enum EmailAttachmentStatus {
+  LINKED_ONLY
+  SKIPPED_BY_PROVIDER_LIMITATION
+  READY
+  SENT
+  FAILED
+}
+
+enum EmailEventType {
+  DISPATCH_CREATED
+  RECIPIENT_RESOLVED
+  ATTACHMENT_LINKED
+  DRY_RUN_CREATED
+  PROVIDER_REQUESTED
+  PROVIDER_ACCEPTED
+  STATUS_POLLED
+  DELIVERED
+  BOUNCED
+  OPENED
+  FAILED
+}
+
+enum SessionStatus {
+  ACTIVE
+  EXPIRED
+  FAILED
+  INVALIDATED
+}
+
+enum ConsultationStatus {
+  QUEUED
+  PROCESSING
+  WAITING_FOR_MANUAL_CAPTCHA
+  SUCCESS
+  PARTIAL_SUCCESS
+  FAILED
+  RETRYING
+  TIMEOUT
+  BLOCKED
+}
+
+enum ExecutionEventLevel {
+  INFO
+  WARN
+  ERROR
+}
+
+enum ExecutionEventType {
+  CONSULTATION_CREATED
+  JOB_ENQUEUED
+  PROCESSING_STARTED
+  PROVIDER_EXECUTION_STARTED
+  PAYLOAD_PERSISTED
+  NORMALIZATION_COMPLETED
+  CONSULTATION_COMPLETED
+  CONSULTATION_FAILED
+  RETRY_SCHEDULED
+  LOCK_ACQUIRED
+  LOCK_RELEASED
+  RETRY_STARTED
+  DLQ_MOVED
+  STALE_RECOVERED
+  CONSULTATION_TIMEOUT
+  REALTIME_CONNECTED
+  REALTIME_DISCONNECTED
+  BROWSER_STARTED
+  SESSION_REUSED
+  SESSION_CREATED
+  CAPTCHA_DETECTED
+  SCREENSHOT_CAPTURED
+  HTML_CAPTURED
+  SELECTOR_FAILURE
+  PARSER_FAILURE
+  PORTAL_UNAVAILABLE
+  NETWORK_TRACE_CAPTURED
+  PORTAL_MAPPING_UPDATED
+  SAFE_CHECKPOINT_REACHED
+  DOWNLOAD_INTERCEPTED
+  REQUEST_REPLAY_EXECUTED
+  POTENTIAL_BYPASS_DETECTED
+  DUE_DATE_SELECTED
+  PORTALTRIBUTOS_DUE_DATE_SELECTED
+  DUE_DATE_FALLBACK_ACTIVATED
+  DUE_DATE_OPTIONS_EMPTY
+  DUE_DATE_REQUIRED_FROM_PORTAL
+  PORTALTRIBUTOS_DEBTS_DETECTED
+  DUAM_KEY_GENERATED
+  PDF_INTERCEPTED
+  RESPONSE_DIFF_CAPTURED
+  PROTOCOL_STEP_CAPTURED
+  CAPTCHA_SOLVER_STARTED
+  CAPTCHA_SITEKEY_DETECTED
+  CAPTCHA_TOKEN_REQUESTED
+  CAPTCHA_TOKEN_RECEIVED
+  CAPTCHA_TOKEN_INJECTED
+  CAPTCHA_SOLVER_FAILED
+  CAPTCHA_SOLVER_TIMEOUT
+  CAPTCHA_PROVIDER_SELECTED
+  CAPTCHA_PROVIDER_FAILED
+  CAPTCHA_PROVIDER_FALLBACK
+  CAPTCHA_PROVIDER_SWITCHED
+  TWOCAPTCHA_PROVIDER_READY
+  TWOCAPTCHA_API_KEY_MISSING
+  CAPTCHA_VALIDATION_SUCCEEDED
+  CAPTCHA_VALIDATION_SUCCESS
+  CAPTCHA_VALIDATION_FAILED
+  CAPTCHA_VALIDATION_FAILURE
+  MANUAL_CAPTCHA_REQUIRED
+  MANUAL_CAPTCHA_WAIT_STARTED
+  MANUAL_CAPTCHA_DETECTED
+  MANUAL_CAPTCHA_TIMEOUT
+  MANUAL_CAPTCHA_COMPLETED
+  PDF_ENDPOINT_DISCOVERED
+  EMISSION_SURFACE_DISCOVERED
+  EMISSION_REQUEST_CAPTURED
+  DUAM_EMISSION_SKIPPED_NO_ELIGIBLE_DEBT
+  HTML_DUAM_CAPTURED
+  PDF_DOWNLOAD_STARTED
+  PDF_CAPTURED
+  PDF_DOWNLOAD_COMPLETED
+  NOPECHA_EXTENSION_STARTED
+  NOPECHA_EXTENSION_READY
+  NOPECHA_EXTENSION_NOT_FOUND
+  NOPECHA_EXTENSION_TOKEN_DETECTED
+  NOPECHA_EXTENSION_TIMEOUT
+  NOPECHA_EXTENSION_FAILED
+}
+
+enum PayloadType {
+  REQUEST
+  RESPONSE
+}
+
+enum EvidenceType {
+  SCREENSHOT_ERROR
+  SCREENSHOT_TIMEOUT
+  SCREENSHOT_CAPTCHA
+  SCREENSHOT_BLOCKED
+  SCREENSHOT_SUCCESS
+  SCREENSHOT_RECON
+  SCREENSHOT_AFTER_CAPTCHA
+  SCREENSHOT_DEBTS_PAGE
+  SCREENSHOT_PDF
+  HTML_TIMEOUT
+  HTML_CAPTCHA
+  HTML_BLOCKED
+  HTML_PARSER_FAILURE
+  HTML_RECON
+  HTML_DEBTS_PAGE
+  HTML_EMISSION_PAGE
+  HTML_DUAM_CAPTURED
+  HAR_EXPORT
+  TRACE_EXPORT
+  PDF_PREVIEW
+  RAW_CAPTURE
+  PDF_CAPTURED
+}
+
+enum TraceType {
+  PAGE_NAVIGATION
+  XHR
+  FETCH
+  FORM_SUBMIT
+  CAPTCHA
+  DOCUMENT_DOWNLOAD
+  REDIRECT
+  STATIC_RESOURCE
+  LEGACY_ASP
+}
+
+enum ReplayStatus {
+  SKIPPED
+  SUCCESS
+  FAILED
+  BLOCKED
+}
+
+enum PdfInterceptionStatus {
+  INTERCEPTED
+  BLOCKED
+  SAVED
+}
+
+enum ResponseDiffStatus {
+  DIFFERENT
+  EQUIVALENT
+  INCONCLUSIVE
+}
+
+enum ProtocolStepKind {
+  LANDING
+  DUE_DATE_SERVICE
+  CONSULTATION_SUBMIT
+  DEBTS_SCREEN
+  EMISSION
+  PDF
+}
+
+enum CheckpointStatus {
+  PENDING
+  APPROVED
+  RELEASED
+  BLOCKED
+}
+
+model Tenant {
+  id          String          @id @default(uuid())
+  slug        String          @unique
+  name        String
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+  workspaces  Workspace[]
+  taxpayers   Taxpayer[]
+  consultations Consultation[]
+  clients     Client[]
+  emailDispatches EmailDispatch[]
+  clientProviderAccounts ClientProviderAccount[]
+}
+
+model Workspace {
+  id             String          @id @default(uuid())
+  tenantId       String
+  slug           String
+  name           String
+  status         WorkspaceStatus @default(ACTIVE)
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+  tenant         Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  consultations  Consultation[]
+  providerSessions ProviderSession[]
+  clients        Client[]
+  emailDispatches EmailDispatch[]
+  clientProviderAccounts ClientProviderAccount[]
+
+  @@unique([tenantId, slug])
+}
+
+model Provider {
+  id             String            @id @default(uuid())
+  code           String            @unique
+  name           String
+  status         ProviderStatus    @default(ACTIVE)
+  configuration  Json?
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
+  providerSessions ProviderSession[]
+  consultations  Consultation[]
+  clientProviderAccounts ClientProviderAccount[]
+  emailDispatches EmailDispatch[]
+}
+
+model ProviderSession {
+  id           String        @id @default(uuid())
+  tenantId     String
+  workspaceId  String
+  providerId   String
+  status       SessionStatus @default(ACTIVE)
+  sessionKey   String?
+  metadata     Json?
+  expiresAt    DateTime?
+  lastUsedAt   DateTime?
+  invalidatedAt DateTime?
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+  workspace    Workspace     @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  provider     Provider      @relation(fields: [providerId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, workspaceId, providerId])
+}
+
+model Taxpayer {
+  id            String         @id @default(uuid())
+  tenantId      String
+  document      String
+  documentType  String
+  name          String?
+  metadata      Json?
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+  tenant        Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  consultations Consultation[]
+  clients       Client[]
+  clientProviderAccounts ClientProviderAccount[]
+
+  @@unique([tenantId, document, documentType])
+}
+
+model Consultation {
+  id              String              @id @default(uuid())
+  tenantId        String
+  workspaceId     String
+  taxpayerId      String?
+  providerId      String
+  correlationId   String
+  municipalRegistration String
+  status          ConsultationStatus  @default(QUEUED)
+  retryCount      Int                 @default(0)
+  maxRetries      Int                 @default(3)
+  metadata        Json?
+  queuedAt        DateTime            @default(now())
+  startedAt       DateTime?
+  requestedAt     DateTime            @default(now())
+  completedAt     DateTime?
+  failedAt        DateTime?
+  lockedAt        DateTime?
+  lockToken       String?
+  lockExpiresAt   DateTime?
+  assignedWorkerId String?
+  lastHeartbeatAt DateTime?
+  timeoutAt       DateTime?
+  dlqMovedAt      DateTime?
+  dlqReason       String?
+  errorMessage    String?
+  createdAt       DateTime            @default(now())
+  updatedAt       DateTime            @updatedAt
+  tenant          Tenant              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  workspace       Workspace           @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  taxpayer        Taxpayer?           @relation(fields: [taxpayerId], references: [id], onDelete: Cascade)
+  provider        Provider            @relation(fields: [providerId], references: [id], onDelete: Restrict)
+  rawPayloads     RawPayload[]
+  normalizedDebts NormalizedDebt[]
+  executionEvents ExecutionEvent[]
+  evidences       ConsultationEvidence[]
+  networkTraces   NetworkTrace[]
+  portalMappings  PortalMapping[]
+  replayAttempts  ReplayAttempt[]
+  replayResults   ReplayResult[]
+  checkpointStates CheckpointState[]
+  pdfInterceptions PdfInterception[]
+  responseDiffs   ResponseDiff[]
+  protocolSteps   ProtocolStep[]
+  captchaSolverAttempts CaptchaSolverAttempt[]
+  emailDispatches EmailDispatch[]
+
+  @@index([tenantId, workspaceId, status])
+  @@index([correlationId])
+  @@index([tenantId, workspaceId, providerId, municipalRegistration, status])
+  @@index([status, lockExpiresAt])
+  @@index([assignedWorkerId])
+}
+
+model RawPayload {
+  id              String        @id @default(uuid())
+  consultationId  String
+  tenantId        String
+  providerId      String
+  payloadType     PayloadType
+  payloadJson     Json
+  checksum        String
+  createdAt       DateTime      @default(now())
+  consultation    Consultation  @relation(fields: [consultationId], references: [id], onDelete: Cascade)
+
+  @@index([consultationId])
+  @@index([tenantId, providerId, payloadType])
+}
+
+model NormalizedDebt {
+  id               String        @id @default(uuid())
+  consultationId   String
+  externalId       String?
+  debtType         String
+  debtYear         Int?
+  debtReference    String
+  principalAmount  Decimal       @db.Decimal(18, 2)
+  penaltyAmount    Decimal       @db.Decimal(18, 2)
+  interestAmount   Decimal       @db.Decimal(18, 2)
+  totalAmount      Decimal       @db.Decimal(18, 2)
+  dueDate          DateTime?
+  sourceChecksum   String?
+  metadata         Json?
+  createdAt        DateTime      @default(now())
+  consultation     Consultation  @relation(fields: [consultationId], references: [id], onDelete: Cascade)
+
+  @@index([consultationId])
+}
+
+model ExecutionEvent {
+  id              String               @id @default(uuid())
+  consultationId  String?
+  correlationId   String
+  tenantId        String?
+  workspaceId     String?
+  type            ExecutionEventType
+  service         String
+  level           ExecutionEventLevel
+  message         String
+  metadata        Json?
+  createdAt       DateTime             @default(now())
+  consultation    Consultation?        @relation(fields: [consultationId], references: [id], onDelete: Cascade)
+
+  @@index([correlationId])
+  @@index([consultationId])
+}
+
+model WorkerHeartbeat {
+  id         String   @id @default(uuid())
+  workerId   String   @unique
+  service    String
+  lastSeenAt DateTime
+  metadata   Json?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([lastSeenAt])
+}
+
+model ConsultationEvidence {
+  id             String       @id @default(uuid())
+  consultationId String
+  providerCode   String
+  evidenceType   EvidenceType
+  filePath       String
+  checksum       String
+  mimeType       String
+  metadata       Json?
+  createdAt      DateTime     @default(now())
+  consultation   Consultation @relation(fields: [consultationId], references: [id], onDelete: Cascade)
+  emailAttachments EmailAttachment[]
+
+  @@index([consultationId, evidenceType])
+  @@index([providerCode, createdAt])
+}
+
+model Client {
+  id            String             @id @default(uuid())
+  tenantId      String
+  workspaceId   String
+  taxpayerId    String?
+  name          String
+  document      String
+  documentType  ClientDocumentType
+  status        ClientStatus       @default(ACTIVE)
+  metadata      Json?
+  createdAt     DateTime           @default(now())
+  updatedAt     DateTime           @updatedAt
+  tenant        Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  workspace     Workspace          @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  taxpayer      Taxpayer?          @relation(fields: [taxpayerId], references: [id], onDelete: SetNull)
+  contacts      ClientContact[]
+  providerAccounts ClientProviderAccount[]
+  emailDispatches EmailDispatch[]
+
+  @@index([tenantId, workspaceId])
+  @@unique([tenantId, workspaceId, document, documentType])
+}
+
+model ClientContact {
+  id            String            @id @default(uuid())
+  clientId      String
+  email         String
+  name          String?
+  role          ClientContactRole
+  isPrimary     Boolean           @default(false)
+  isBilling     Boolean           @default(false)
+  isActive      Boolean           @default(true)
+  verifiedAt    DateTime?
+  metadata      Json?
+  createdAt     DateTime          @default(now())
+  updatedAt     DateTime          @updatedAt
+  client        Client            @relation(fields: [clientId], references: [id], onDelete: Cascade)
+
+  @@index([clientId, isActive])
+  @@unique([clientId, email])
+}
+
+model ClientProviderAccount {
+  id                   String                      @id @default(uuid())
+  tenantId             String
+  workspaceId          String
+  clientId             String
+  providerId           String
+  municipalRegistration String
+  taxpayerId           String?
+  externalAccountRef   String?
+  status               ClientProviderAccountStatus @default(ACTIVE)
+  metadata             Json?
+  createdAt            DateTime                    @default(now())
+  updatedAt            DateTime                    @updatedAt
+  tenant               Tenant                      @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  workspace            Workspace                   @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  client               Client                      @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  provider             Provider                    @relation(fields: [providerId], references: [id], onDelete: Cascade)
+  taxpayer             Taxpayer?                   @relation(fields: [taxpayerId], references: [id], onDelete: SetNull)
+  emailDispatches      EmailDispatch[]
+
+  @@index([clientId, providerId])
+  @@index([tenantId, workspaceId])
+  @@unique([tenantId, workspaceId, providerId, municipalRegistration])
+}
+
+model EmailDispatch {
+  id                     String              @id @default(uuid())
+  tenantId               String
+  workspaceId            String
+  clientId               String
+  consultationId         String?
+  providerId             String?
+  clientProviderAccountId String?
+  correlationId          String
+  channel                EmailChannel       @default(EMAIL)
+  templateKey            String
+  subject                String
+  bodyText               String
+  bodyHtml               String?
+  fromEmail              String
+  toEmails               Json
+  ccEmails               Json?
+  bccEmails              Json?
+  headers                Json?
+  status                 EmailDispatchStatus
+  providerName           String
+  providerMessageId      String?
+  providerLocation       String?
+  providerHttpStatus     Int?
+  scheduledFor           DateTime?
+  requestedAt            DateTime           @default(now())
+  dispatchedAt           DateTime?
+  acceptedAt             DateTime?
+  failedAt               DateTime?
+  lastStatusCheckAt      DateTime?
+  lastErrorCode          String?
+  lastErrorMessage       String?
+  metadata               Json?
+  createdAt              DateTime           @default(now())
+  updatedAt              DateTime           @updatedAt
+  tenant                 Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  workspace              Workspace          @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  client                 Client             @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  consultation           Consultation?      @relation(fields: [consultationId], references: [id], onDelete: SetNull)
+  provider               Provider?          @relation(fields: [providerId], references: [id], onDelete: SetNull)
+  clientProviderAccount  ClientProviderAccount? @relation(fields: [clientProviderAccountId], references: [id], onDelete: SetNull)
+  attachments            EmailAttachment[]
+  events                 EmailEvent[]
+
+  @@index([tenantId, workspaceId, status])
+  @@index([consultationId])
+  @@index([providerMessageId])
+  @@index([correlationId])
+}
+
+model EmailAttachment {
+  id                     String                    @id @default(uuid())
+  emailDispatchId        String
+  consultationEvidenceId String?
+  sourceType             EmailAttachmentSourceType
+  fileName               String
+  filePath               String
+  mimeType               String
+  checksum               String?
+  sizeBytes              Int?
+  attachIntent           EmailAttachmentIntent
+  attachStatus           EmailAttachmentStatus
+  providerAttachmentRef  String?
+  metadata               Json?
+  createdAt              DateTime                  @default(now())
+  emailDispatch          EmailDispatch             @relation(fields: [emailDispatchId], references: [id], onDelete: Cascade)
+  consultationEvidence   ConsultationEvidence?     @relation(fields: [consultationEvidenceId], references: [id], onDelete: SetNull)
+
+  @@index([emailDispatchId])
+  @@index([consultationEvidenceId])
+}
+
+model EmailEvent {
+  id                String          @id @default(uuid())
+  emailDispatchId   String
+  providerMessageId String?
+  eventType         EmailEventType
+  eventAt           DateTime
+  source            String
+  payload           Json?
+  createdAt         DateTime        @default(now())
+  emailDispatch     EmailDispatch   @relation(fields: [emailDispatchId], references: [id], onDelete: Cascade)
+
+  @@index([emailDispatchId, eventAt])
+  @@index([providerMessageId, eventAt])
+}
+
+model NetworkTrace {
+  id                  String       @id @default(uuid())
+  consultationId      String
+  providerCode        String
+  traceType           TraceType
+  requestUrl          String
+  requestMethod       String
+  requestHeaders      Json?
+  requestBody         Json?
+  responseStatus      Int?
+  responseHeaders     Json?
+  responseBodyPreview String?
+  metadata            Json?
+  createdAt           DateTime     @default(now())
+  consultation        Consultation @relation(fields: [consultationId], references: [id], onDelete: Cascade)
+
+  @@index([consultationId, createdAt])
+  @@index([providerCode, traceType, createdAt])
+}
+
+model PortalMapping {
+  id             String       @id @default(uuid())
+  consultationId String
+  providerCode   String
+  routeUrl       String
+  pageTitle      String?
+  mappingStage   String
+  forms          Json?
+  hiddenFields   Json?
+  cookies        Json?
+  scripts        Json?
+  metadata       Json?
+  createdAt      DateTime     @default(now())
+  consultation   Consultation @relation(fields: [consultationId], references: [id], onDelete: Cascade)
+
+  @@index([consultationId, createdAt])
+  @@index([providerCode, mappingStage, createdAt])
+}
+
+model ReplayAttempt {
+  id                  String       @id @default(uuid())
+  consultationId      String
+  providerCode        String
+  traceId             String?
+  requestUrl          String
+  requestMethod       String
+  requestHeaders      Json?
+  requestBody         Json?
+  responseStatus      Int?
+  responseBodyPreview String?
+  status              ReplayStatus @default(SKIPPED)
+  metadata            Json?
+  createdAt           DateTime     @default(now())
+  consultation        Consultation @relation(fields: [consultationId], references: [id], onDelete: Cascade)
+
+  @@index([consultationId, createdAt])
+  @@index([providerCode, status, createdAt])
+}
+
+model CheckpointState {
+  id             String           @id @default(uuid())
+  consultationId String
+  providerCode   String
+  checkpointKey  String
+  stage          String
+  status         CheckpointStatus @default(PENDING)
+  payload        Json?
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+  releasedAt     DateTime?
+  consultation   Consultation     @relation(fields: [consultationId], references: [id], onDelete: Cascade)
+
+  @@index([consultationId, createdAt])
+  @@index([providerCode, status, createdAt])
+  @@unique([consultationId, checkpointKey])
+}
+
+model PdfInterception {
+  id                  String                @id @default(uuid())
+  consultationId      String
+  providerCode        String
+  requestUrl          String
+  requestMethod       String
+  responseStatus      Int?
+  contentType         String?
+  contentLength       Int?
+  fileName            String?
+  finalUrl            String?
+  status              PdfInterceptionStatus @default(INTERCEPTED)
+  requestHeaders      Json?
+  responseHeaders     Json?
+  requestBody         Json?
+  metadata            Json?
+  createdAt           DateTime              @default(now())
+  consultation        Consultation          @relation(fields: [consultationId], references: [id], onDelete: Cascade)
+
+  @@index([consultationId, createdAt])
+  @@index([providerCode, status, createdAt])
+}
+
+model ResponseDiff {
+  id                 String             @id @default(uuid())
+  consultationId     String
+  providerCode       String
+  diffKey            String
+  leftSource         String
+  rightSource        String
+  status             ResponseDiffStatus @default(INCONCLUSIVE)
+  summary            String?
+  diffJson           Json?
+  metadata           Json?
+  createdAt          DateTime           @default(now())
+  consultation       Consultation       @relation(fields: [consultationId], references: [id], onDelete: Cascade)
+
+  @@index([consultationId, createdAt])
+  @@index([providerCode, status, createdAt])
+}
+
+model ProtocolStep {
+  id                 String           @id @default(uuid())
+  consultationId     String
+  providerCode       String
+  stepKey            String
+  stepKind           ProtocolStepKind
+  sequence           Int
+  requestUrl         String?
+  requestMethod      String?
+  requestHeaders     Json?
+  requestBody        Json?
+  responseStatus     Int?
+  responseHeaders    Json?
+  responseBodyPreview String?
+  cookies            Json?
+  metadata           Json?
+  createdAt          DateTime         @default(now())
+  consultation       Consultation     @relation(fields: [consultationId], references: [id], onDelete: Cascade)
+
+  @@index([consultationId, sequence])
+  @@index([providerCode, stepKind, createdAt])
+}
+
+model CaptchaSolverAttempt {
+  id             String       @id @default(uuid())
+  consultationId String
+  providerId     String
+  siteKey        String
+  solverProvider String
+  requestId      String?
+  captchaType    String
+  tokenReceived  Boolean      @default(false)
+  success        Boolean      @default(false)
+  failureReason  String?
+  latencyMs      Int?
+  cost           Decimal?     @db.Decimal(10, 5)
+  metadata       Json?
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+  consultation   Consultation @relation(fields: [consultationId], references: [id], onDelete: Cascade)
+
+  @@index([consultationId, createdAt])
+  @@index([providerId, success, createdAt])
+  @@index([requestId])
+}
+
+model ReplayResult {
+  id                  String       @id @default(uuid())
+  consultationId      String
+  providerCode        String
+  replayAttemptId     String?
+  requestUrl          String
+  requestMethod       String
+  requestHeaders      Json?
+  requestBody         Json?
+  responseStatus      Int?
+  responseHeaders     Json?
+  responseBodyPreview String?
+  durationMs          Int?
+  status              ReplayStatus @default(SKIPPED)
+  metadata            Json?
+  createdAt           DateTime     @default(now())
+  consultation        Consultation @relation(fields: [consultationId], references: [id], onDelete: Cascade)
+
+  @@index([consultationId, createdAt])
+  @@index([providerCode, status, createdAt])
+}

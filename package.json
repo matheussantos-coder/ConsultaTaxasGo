@@ -1,0 +1,34 @@
+{
+  "name": "sistema-consulta-taxas",
+  "private": true,
+  "packageManager": "pnpm@10.2.1",
+  "dependencies": {
+    "@prisma/client": "^6.19.3"
+  },
+  "scripts": {
+    "postinstall": "pnpm exec prisma generate --schema prisma/schema.prisma",
+    "build": "turbo run build",
+    "dev": "turbo run dev --parallel",
+    "lint": "turbo run lint",
+    "test": "pnpm run test:unit && pnpm run test:integration && pnpm run test:e2e",
+    "test:unit": "node --test tests/unit/execution-core.test.cjs tests/unit/resilience-core.test.cjs tests/unit/goiania-provider.test.cjs tests/unit/goiania-protocol-phase07.test.cjs tests/unit/goiania-captcha-phase08.test.cjs tests/unit/goiania-manual-captcha-phase10.test.cjs tests/unit/goiania-duam-key.service.test.cjs",
+    "test:integration": "node --test tests/integration/execution-core.integration.test.cjs tests/integration/resilience-foundation.integration.test.cjs tests/integration/goiania-provider.integration.test.cjs tests/integration/goiania-protocol-phase07.integration.test.cjs tests/integration/goiania-captcha-phase08.integration.test.cjs tests/integration/goiania-manual-captcha-phase10.integration.test.cjs",
+    "test:e2e": "node --test tests/e2e/consultation-flow.test.cjs tests/e2e/realtime-resilience-flow.test.cjs",
+    "typecheck": "turbo run typecheck",
+    "format": "turbo run format",
+    "prisma:generate": "pnpm exec prisma generate --schema prisma/schema.prisma",
+    "prisma:migrate:dev": "pnpm exec prisma migrate dev --schema prisma/schema.prisma",
+    "prisma:migrate:deploy": "pnpm exec prisma migrate deploy --schema prisma/schema.prisma",
+    "prisma:seed": "node prisma/seed.cjs"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.27.0",
+    "@typescript-eslint/eslint-plugin": "^8.31.1",
+    "@typescript-eslint/parser": "^8.31.1",
+    "eslint": "^9.27.0",
+    "globals": "^15.15.0",
+    "prisma": "^6.19.3",
+    "turbo": "^2.0.12",
+    "typescript": "^5.8.3"
+  }
+}

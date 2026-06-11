@@ -1,0 +1,53 @@
+{
+  "documentMasked": "53.***.***/****-15",
+  "attributes": {
+    "espelho_economico_servicos_online": false,
+    "isExibirNrconta": false,
+    "isBotaoImprimeAmbiental": "S",
+    "isExibeParcelaUnica": "0",
+    "isUtilizarPgtoAvista": true,
+    "isPersonalizaCertidao": "N",
+    "naoExibiDividaAtiva": "N",
+    "isRelatorioServicosOnlineJasper": true,
+    "isMostrarLinkCertidao": false,
+    "tipoDeConsultaContribuinte": [
+      {
+        "recnum": 311,
+        "tipo_campo": 10,
+        "descricao": "CPF_CNPJ",
+        "acesso": "S",
+        "tipo_servico": 1,
+        "obrigatorio": "S",
+        "id": 11
+      }
+    ]
+  },
+  "taxpayers": [
+    {
+      "nome": "KELLER NEGOCIOS IMOBILIARIOS LTDA",
+      "ccp": 14474675,
+      "cgc": 53214505000115,
+      "pessoa_txt": "53.214.505/0001-15",
+      "inscricao": 3110118467,
+      "inicio_ativ": "2023-12-13",
+      "numero": "S/N",
+      "quadra": null,
+      "lote": null,
+      "complem": "QUADRA 09;LOTE 1-17/19-22;APT 302;BLOCO 5;",
+      "logradouro": "RUA DAS ACACIAS",
+      "bairro": "PARQUE PRIMAVERA"
+    }
+  ],
+  "inscricoes": "3110118467",
+  "reportConfig": {
+    "nomeRelatorio": "divida_aparecida",
+    "formatoRelatorio": "jasper",
+    "endereco": "RUA GERVASIO PINHEIRO, AREA PUBLICA, RESIDENCIAL SOLAR CENTRAL PARK. APARECIDA DE GOIANIA - GO. CEP: 74980901"
+  },
+  "debtResponse": {
+    "valor_total_desconto": 0,
+    "valor_total_debito": 0,
+    "valor_total": 0,
+    "listaRetorno": []
+  }
+}

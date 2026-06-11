@@ -1,0 +1,32 @@
+{
+  "name": "@fiscal/worker",
+  "version": "0.0.1",
+  "private": true,
+  "scripts": {
+    "prebuild": "pnpm exec prisma generate --schema ../../prisma/schema.prisma",
+    "pretypecheck": "pnpm exec prisma generate --schema ../../prisma/schema.prisma",
+    "build": "tsc -p tsconfig.json",
+    "dev": "ts-node src/main.ts",
+    "start": "node dist/main.js",
+    "lint": "eslint \"src/**/*.ts\" \"../../providers/**/*.ts\"",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@fiscal/provider-aparecida": "workspace:*",
+    "@fiscal/provider-goiania": "workspace:*",
+    "@fiscal/shared": "workspace:*",
+    "@nestjs/common": "^10.4.15",
+    "@nestjs/config": "^3.3.0",
+    "@nestjs/core": "^10.4.15",
+    "bullmq": "^5.53.2",
+    "ioredis": "^5.5.0",
+    "nestjs-pino": "^4.4.1",
+    "pino": "^9.7.0",
+    "reflect-metadata": "^0.2.2",
+    "rxjs": "^7.8.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.21",
+    "ts-node": "^10.9.2"
+  }
+}

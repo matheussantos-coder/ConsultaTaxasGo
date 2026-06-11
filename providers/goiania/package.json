@@ -1,0 +1,22 @@
+{
+  "name": "@fiscal/provider-goiania",
+  "version": "0.0.1",
+  "private": true,
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "dependencies": {
+    "@2captcha/captcha-solver": "^1.3.5",
+    "@fiscal/shared": "workspace:*",
+    "@nestjs/common": "^10.4.15",
+    "nopecha": "^1.0.11",
+    "playwright": "^1.54.2"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "lint": "eslint \"src/**/*.ts\"",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.21"
+  }
+}

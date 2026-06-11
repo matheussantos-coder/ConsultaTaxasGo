@@ -1,0 +1,29 @@
+{
+  "ds_estado": "GO",
+  "extensao": "jasper",
+  "endereco": "RUA GERVASIO PINHEIRO, AREA PUBLICA, RESIDENCIAL SOLAR CENTRAL PARK. APARECIDA DE GOIANIA - GO. CEP: 74980901",
+  "isExtensaoJasperServicosOnline": true,
+  "nomeDoUsuarioLogado": "",
+  "barraString": "816.***.***-02-6 770.***.***-02-1 606.***.***-00-5 452.***.***-00-2",
+  "formato": "PDF",
+  "nomeDaImagem": "14484392",
+  "linkPix": "qrcodepix.bb.com.br/p***d929",
+  "ds_cidade": "APARECIDA DE GOIANIA",
+  "qrcodPix": "00020101021226850014br.gov.bcb.pix2563qrcodepix.bb.com.br/p***6277.0658***0503***63048979",
+  "duam": {
+    "recnum": 37313207,
+    "duam": 45282371,
+    "rec": 22476,
+    "cci": 0,
+    "ccp": 14484392,
+    "ano_ref": 2026,
+    "mes_ref": 0,
+    "parcelas": 0,
+    "vl_divida": 277.06,
+    "insc_municipal": 3110122302,
+    "codigo_simula": 1295
+  },
+  "barras": "8169***1000",
+  "nomeDoRelatorio": "duamiptu",
+  "pix": true
+}
