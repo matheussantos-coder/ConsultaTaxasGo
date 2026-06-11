@@ -14,7 +14,7 @@ INSERT INTO "Provider" (id, code, name, status, configuration, "createdAt", "upd
 VALUES (
   '33333333-3333-3333-3333-333333333334',
   'aparecida',
-  'Aparecida de Goiânia',
+  'Aparecida de Goiania',
   'ACTIVE',
   '{"supportsDebtSearch": true, "supportsGuideGeneration": true, "guideGenerationMode": "browser-assisted", "supportsPix": true, "supportsPdfDownload": true}'::jsonb,
   NOW(),

@@ -80,6 +80,8 @@ docs/**
 !docs/SETUP.md
 !docs/RUNBOOK.md
 !docs/INFRASTRUCTURE.md
+!docs/aparecida/
+!docs/aparecida/RELATORIO_AUDITORIA_FINAL_APARECIDA_READY.md
 
 ADMIN_AUTH_MODEL.md
 DOCKER_COMPOSE_OPERATIONAL_NOTES.md

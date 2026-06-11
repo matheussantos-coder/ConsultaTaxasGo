@@ -53,13 +53,33 @@ async function fetchText(path, options = {}) {
 }
 
 async function createDemoToken() {
-  const response = await fetchJson("/api/v1/auth/token", {
-    method: "POST",
-    body: JSON.stringify(DEMO_PRINCIPAL)
-  });
+  try {
+    const response = await fetchJson("/api/v1/auth/token", {
+      method: "POST",
+      body: JSON.stringify(DEMO_PRINCIPAL)
+    });
 
-  assert.ok(response.accessToken, "Expected demo token to be returned");
-  return response.accessToken;
+    assert.ok(response.accessToken, "Expected demo token to be returned");
+    return response.accessToken;
+  } catch (error) {
+    const username = (process.env.ADMIN_AUTH_USERNAME ?? "").trim();
+    const password = process.env.ADMIN_AUTH_PASSWORD ?? "";
+
+    if (error?.status !== 401 || !username || !password) {
+      throw error;
+    }
+
+    const response = await fetchJson("/api/v1/auth/login", {
+      method: "POST",
+      body: JSON.stringify({
+        username,
+        password
+      })
+    });
+
+    assert.ok(response.accessToken, "Expected admin login token to be returned");
+    return response.accessToken;
+  }
 }
 
 async function createConsultation({
