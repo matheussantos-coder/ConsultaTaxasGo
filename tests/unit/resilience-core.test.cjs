@@ -40,7 +40,7 @@ test("ProviderErrorClassifier classifies retryable, blocking and timeout errors"
 test("ProviderPolicyService returns provider-aware policy for goiania", () => {
   const policyService = new ProviderPolicyService();
   const policy = policyService.getPolicy("goiania");
-  const expectedTimeoutMs = 300000 + 600000 + 5000;
+  const expectedTimeoutMs = 300000 + 5000 + 5000;
 
   assert.equal(policy.providerCode, "goiania");
   assert.equal(policy.retryLimit, 2);
@@ -55,11 +55,12 @@ test("ProviderPolicyService returns provider-aware policy for goiania", () => {
 test("ProviderPolicyService returns conservative policy for aparecida", () => {
   const policyService = new ProviderPolicyService();
   const policy = policyService.getPolicy("aparecida");
+  const expectedTimeoutMs = Number(process.env.APARECIDA_PROVIDER_TIMEOUT_MS ?? "240000");
 
   assert.equal(policy.providerCode, "aparecida");
   assert.equal(policy.retryLimit, 2);
   assert.equal(policy.retryBackoffMs, 3000);
-  assert.equal(policy.timeoutMs, 60000);
+  assert.equal(policy.timeoutMs, expectedTimeoutMs);
   assert.equal(policy.staleAfterMs, 120000);
   assert.deepEqual(policy.retryableErrors, [
     "PORTAL_TIMEOUT",

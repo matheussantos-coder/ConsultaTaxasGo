@@ -21,12 +21,12 @@ export class GoianiaExecutionGateService {
     context: ProviderExecutionContext,
     input: {
       leaseMs: number;
-      waitTimeoutMs: number;
+      acquireTimeoutMs: number;
       pollIntervalMs?: number;
     }
   ) {
     const startedAt = Date.now();
-    const deadline = startedAt + input.waitTimeoutMs;
+    const deadline = startedAt + input.acquireTimeoutMs;
     const pollIntervalMs = input.pollIntervalMs ?? 250;
     let waitingMarked = false;
 
@@ -39,7 +39,7 @@ export class GoianiaExecutionGateService {
             providerWindowStatus: "ACQUIRED",
             providerWindowScope: GoianiaExecutionGateService.scope,
             providerWindowWaitMs: Date.now() - startedAt,
-            providerWindowWaitTimeoutMs: input.waitTimeoutMs
+            providerWindowAcquireTimeoutMs: input.acquireTimeoutMs
           }
         });
         await this.runtime.emitEvent(context, {
@@ -50,7 +50,7 @@ export class GoianiaExecutionGateService {
             executionStage: "provider_window_acquired",
             providerWindowScope: GoianiaExecutionGateService.scope,
             providerWindowWaitMs: Date.now() - startedAt,
-            providerWindowWaitTimeoutMs: input.waitTimeoutMs
+            providerWindowAcquireTimeoutMs: input.acquireTimeoutMs
           }
         });
         return { scope: GoianiaExecutionGateService.scope, token };
@@ -64,7 +64,7 @@ export class GoianiaExecutionGateService {
             providerWindowStatus: "WAITING_PROVIDER_WINDOW",
             providerWindowScope: GoianiaExecutionGateService.scope,
             providerWindowWaitStartedAt: new Date(startedAt).toISOString(),
-            providerWindowWaitTimeoutMs: input.waitTimeoutMs
+            providerWindowAcquireTimeoutMs: input.acquireTimeoutMs
           }
         });
         await this.runtime.emitEvent(context, {
@@ -74,7 +74,7 @@ export class GoianiaExecutionGateService {
           metadata: {
             executionStage: "provider_window_wait_started",
             providerWindowScope: GoianiaExecutionGateService.scope,
-            providerWindowWaitTimeoutMs: input.waitTimeoutMs
+            providerWindowAcquireTimeoutMs: input.acquireTimeoutMs
           }
         });
       }
@@ -88,7 +88,7 @@ export class GoianiaExecutionGateService {
         providerWindowStatus: "WAIT_TIMEOUT",
         providerWindowScope: GoianiaExecutionGateService.scope,
         providerWindowWaitMs: Date.now() - startedAt,
-        providerWindowWaitTimeoutMs: input.waitTimeoutMs
+        providerWindowAcquireTimeoutMs: input.acquireTimeoutMs
       }
     });
     await this.runtime.emitEvent(context, {
@@ -99,7 +99,7 @@ export class GoianiaExecutionGateService {
         executionStage: "provider_window_wait_timeout",
         providerWindowScope: GoianiaExecutionGateService.scope,
         providerWindowWaitMs: Date.now() - startedAt,
-        providerWindowWaitTimeoutMs: input.waitTimeoutMs
+        providerWindowAcquireTimeoutMs: input.acquireTimeoutMs
       }
     });
     return null;

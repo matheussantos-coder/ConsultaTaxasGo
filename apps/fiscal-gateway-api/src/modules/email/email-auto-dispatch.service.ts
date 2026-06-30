@@ -9,33 +9,61 @@ import {
 import { PrismaService } from "../prisma/prisma.service";
 import { EmailDispatchService } from "./email-dispatch.service";
 import { EmailDispatchSenderService } from "./email-dispatch-sender.service";
+import { EmailDispatchStatusService } from "./email-dispatch-status.service";
 import { EmailEventService } from "./email-event.service";
 import { EmailAutoDispatchConfigService } from "./email-auto-dispatch-config.service";
 
 type AutoDispatchReason =
   | "AUTO_DISPATCH_DISABLED"
+  | "PROVIDER_OUT_OF_SCOPE"
   | "CONSULTATION_NOT_SUCCESS"
   | "CONSULTATION_WITHOUT_DEBTS"
   | "CLIENT_PROVIDER_ACCOUNT_NOT_FOUND"
   | "CLIENT_INACTIVE"
+  | "CLIENT_TEST_BLOCKED"
+  | "CLIENT_PROCESSING_BLOCKED"
   | "CLIENT_CONTACT_NOT_FOUND"
-  | "AUTO_DISPATCH_SKIPPED_DUPLICATE";
+  | "AUTO_DISPATCH_SKIPPED_DUPLICATE"
+  | "BLOCKED_NON_FINAL_GUIDE_PDF"
+  | "BLOCKED_MISSING_PDF_ATTACHMENT"
+  | "BLOCKED_ATTACHMENT_DELIVERY_UNAVAILABLE";
 
 @Injectable()
 export class EmailAutoDispatchService {
+  private readonly prisma: PrismaService;
+  private readonly emailDispatchService: EmailDispatchService;
+  private readonly emailDispatchSenderService: EmailDispatchSenderService;
+  private readonly emailDispatchStatusService: Pick<EmailDispatchStatusService, "pollStatus">;
+  private readonly emailEventService: EmailEventService;
+  private readonly config: EmailAutoDispatchConfigService;
+
   constructor(
-    private readonly prisma: PrismaService,
-    private readonly emailDispatchService: EmailDispatchService,
-    private readonly emailDispatchSenderService: EmailDispatchSenderService,
-    private readonly emailEventService: EmailEventService,
-    private readonly config: EmailAutoDispatchConfigService
-  ) {}
+    prisma: PrismaService,
+    emailDispatchService: EmailDispatchService,
+    emailDispatchSenderService: EmailDispatchSenderService,
+    emailDispatchStatusService: EmailDispatchStatusService,
+    emailEventService: EmailEventService,
+    config: EmailAutoDispatchConfigService
+  ) {
+    this.prisma = prisma;
+    this.emailDispatchService = emailDispatchService;
+    this.emailDispatchSenderService = emailDispatchSenderService;
+    this.emailDispatchStatusService = emailDispatchStatusService;
+    this.emailEventService = emailEventService;
+    this.config = config;
+  }
 
   async handleConsultationCompleted(input: {
     consultationId: string;
     tenantId: string;
     workspaceId: string;
     correlationId: string;
+    options?: {
+      requireAutomationEnabled?: boolean;
+      sendEnabledOverride?: boolean;
+      simulateOnly?: boolean;
+      trigger?: string;
+    };
   }) {
     const consultation = await this.prisma.consultation.findFirst({
       where: {
@@ -63,7 +91,8 @@ export class EmailAutoDispatchService {
       throw new NotFoundException("Consulta nao encontrada");
     }
 
-    if (!this.config.isEnabled()) {
+    const requireAutomationEnabled = input.options?.requireAutomationEnabled ?? true;
+    if (requireAutomationEnabled && !this.config.isEnabled()) {
       return this.buildSkipped({
         consultation,
         reason: "AUTO_DISPATCH_DISABLED",
@@ -71,7 +100,18 @@ export class EmailAutoDispatchService {
       });
     }
 
-    if (consultation.status !== CONSULTATION_STATUSES.SUCCESS) {
+    if (!this.config.isProviderAllowed(consultation.provider.code)) {
+      return this.buildSkipped({
+        consultation,
+        reason: "PROVIDER_OUT_OF_SCOPE",
+        configSnapshot: this.config.snapshot()
+      });
+    }
+
+    if (
+      consultation.status !== CONSULTATION_STATUSES.SUCCESS &&
+      consultation.status !== CONSULTATION_STATUSES.PARTIAL_SUCCESS
+    ) {
       return this.buildSkipped({
         consultation,
         reason: "CONSULTATION_NOT_SUCCESS",
@@ -79,7 +119,7 @@ export class EmailAutoDispatchService {
       });
     }
 
-    if (!consultation.normalizedDebts.length) {
+    if (this.config.shouldSendOnlyWhenDebts() && !consultation.normalizedDebts.length) {
       return this.buildSkipped({
         consultation,
         reason: "CONSULTATION_WITHOUT_DEBTS",
@@ -87,7 +127,8 @@ export class EmailAutoDispatchService {
       });
     }
 
-    const providerAccount = await this.prisma.clientProviderAccount.findFirst({
+    const providerAccount =
+      await this.prisma.clientProviderAccount.findFirst({
       where: {
         tenantId: input.tenantId,
         workspaceId: input.workspaceId,
@@ -107,7 +148,13 @@ export class EmailAutoDispatchService {
           }
         }
       }
-    });
+    })
+      ?? await this.findProviderAccountByNormalizedRegistration({
+        tenantId: input.tenantId,
+        workspaceId: input.workspaceId,
+        providerId: consultation.providerId,
+        municipalRegistration: consultation.municipalRegistration
+      });
 
     if (!providerAccount) {
       return this.buildSkipped({
@@ -122,6 +169,27 @@ export class EmailAutoDispatchService {
         consultation,
         clientId: providerAccount.clientId,
         reason: "CLIENT_INACTIVE",
+        configSnapshot: this.config.snapshot()
+      });
+    }
+
+    if (providerAccount.client.processingBlocked) {
+      return this.buildSkipped({
+        consultation,
+        clientId: providerAccount.clientId,
+        reason: "CLIENT_PROCESSING_BLOCKED",
+        configSnapshot: this.config.snapshot()
+      });
+    }
+
+    if (
+      providerAccount.client.isTest &&
+      (process.env.ALLOW_TEST_CLIENT_PROCESSING ?? "false").trim().toLowerCase() !== "true"
+    ) {
+      return this.buildSkipped({
+        consultation,
+        clientId: providerAccount.clientId,
+        reason: "CLIENT_TEST_BLOCKED",
         configSnapshot: this.config.snapshot()
       });
     }
@@ -173,6 +241,8 @@ export class EmailAutoDispatchService {
     });
 
     if (duplicate) {
+      const duplicateDispatchHasProviderMessageId = typeof duplicate.providerMessageId === "string" && duplicate.providerMessageId.trim().length > 0;
+      const duplicateDispatchSent = duplicate.dispatchedAt instanceof Date || duplicate.status === EMAIL_DISPATCH_STATUSES.ACCEPTED || duplicate.status === EMAIL_DISPATCH_STATUSES.DELIVERED || duplicate.status === EMAIL_DISPATCH_STATUSES.OPENED;
       const duplicateEvents = await this.emailEventService.createMany(
         duplicate.id,
         process.env.SERVICE_NAME_API ?? "fiscal-gateway-api",
@@ -189,12 +259,23 @@ export class EmailAutoDispatchService {
         ]
       );
 
+      const polledStatus =
+        duplicateDispatchHasProviderMessageId && duplicateDispatchSent
+          ? await this.emailDispatchStatusService
+              .pollStatus({
+                dispatchId: duplicate.id,
+                tenantId: input.tenantId,
+                workspaceId: input.workspaceId
+              })
+              .catch(() => null)
+          : null;
+
       return {
         created: false,
-        sent: false,
+        sent: duplicateDispatchSent,
         skipped: true,
         reason: "AUTO_DISPATCH_SKIPPED_DUPLICATE" as const,
-        dispatch: {
+        dispatch: polledStatus?.dispatch ?? {
           id: duplicate.id,
           consultationId: duplicate.consultationId,
           clientId: duplicate.clientId,
@@ -203,7 +284,10 @@ export class EmailAutoDispatchService {
           providerMessageId: duplicate.providerMessageId,
           providerHttpStatus: duplicate.providerHttpStatus
         },
-        events: duplicateEvents.map((event) => this.mapEvent(event)),
+        events: [
+          ...duplicateEvents.map((event) => this.mapEvent(event)),
+          ...(polledStatus?.events ?? [])
+        ],
         effectiveRecipient: this.resolveEffectiveRecipient(primaryContact.email),
         config: this.config.snapshot(),
         consultation: this.mapConsultation(consultation),
@@ -213,19 +297,83 @@ export class EmailAutoDispatchService {
       };
     }
 
-    const created = await this.emailDispatchService.createDryRun(
-      {
-        clientId: providerAccount.clientId,
-        consultationId: consultation.id,
-        templateKey,
-        includeAttachments: false
-      },
-      {
-        tenantId: input.tenantId,
-        workspaceId: input.workspaceId,
-        correlationId: input.correlationId
+    if (input.options?.simulateOnly) {
+      const simulated = await this.emailDispatchService.simulateDryRun(
+        {
+          clientId: providerAccount.clientId,
+          consultationId: consultation.id,
+          templateKey,
+          includeAttachments: this.config.shouldAttachGuides()
+        },
+        {
+          tenantId: input.tenantId,
+          workspaceId: input.workspaceId,
+          correlationId: input.correlationId
+        }
+      );
+
+      return {
+        created: false,
+        sent: false,
+        skipped: false,
+        reason: "SIMULATED_EMAIL_DISPATCH" as const,
+        dispatch: null,
+        events: [],
+        simulation: simulated,
+        effectiveRecipient: this.resolveEffectiveRecipient(primaryContact.email),
+        config: this.config.snapshot(),
+        consultation: this.mapConsultation(consultation),
+        client: this.mapClient(providerAccount.client),
+        contact: this.mapContact(primaryContact),
+        debtsCount: consultation.normalizedDebts.length
+      };
+    }
+
+    let created;
+    try {
+      created = await this.emailDispatchService.createDryRun(
+        {
+          clientId: providerAccount.clientId,
+          consultationId: consultation.id,
+          templateKey,
+          includeAttachments: this.config.shouldAttachGuides()
+        },
+        {
+          tenantId: input.tenantId,
+          workspaceId: input.workspaceId,
+          correlationId: input.correlationId
+        }
+      );
+    } catch (error) {
+      if (error instanceof Error && error.message.includes("BLOCKED_NON_FINAL_GUIDE_PDF")) {
+        return this.buildSkipped({
+          consultation,
+          clientId: providerAccount.clientId,
+          reason: "BLOCKED_NON_FINAL_GUIDE_PDF",
+          configSnapshot: this.config.snapshot()
+        });
       }
-    );
+
+      if (error instanceof Error && error.message.includes("BLOCKED_MISSING_PDF_ATTACHMENT")) {
+        return this.buildSkipped({
+          consultation,
+          clientId: providerAccount.clientId,
+          reason: "BLOCKED_MISSING_PDF_ATTACHMENT",
+          configSnapshot: this.config.snapshot()
+        });
+      }
+
+      if (error instanceof Error && error.message.includes("BLOCKED_ATTACHMENT_DELIVERY_UNAVAILABLE")) {
+        return this.buildSkipped({
+          consultation,
+          clientId: providerAccount.clientId,
+          reason: "BLOCKED_ATTACHMENT_DELIVERY_UNAVAILABLE",
+          configSnapshot: this.config.snapshot()
+        });
+      }
+
+      throw error;
+    }
 
     const autoCreatedEvents = await this.emailEventService.createMany(
       created.dispatch.id,
@@ -237,14 +385,15 @@ export class EmailAutoDispatchService {
             autoDispatchLifecycle: "AUTO_DISPATCH_CREATED",
             consultationId: consultation.id,
             templateKey,
-            sendEnabled: this.config.isSendEnabled(),
+            sendEnabled: input.options?.sendEnabledOverride ?? this.config.isSendEnabled(),
             testModeEnabled: this.config.isTestModeEnabled()
           }
         }
       ]
     );
 
-    if (!this.config.isSendEnabled()) {
+    const sendEnabled = input.options?.sendEnabledOverride ?? this.config.isSendEnabled();
+    if (!sendEnabled) {
       return {
         created: true,
         sent: false,
@@ -377,5 +526,43 @@ export class EmailAutoDispatchService {
       payload: (event.payload as Record<string, unknown> | null) ?? null,
       createdAt: event.createdAt.toISOString()
     };
+  }
+
+  private async findProviderAccountByNormalizedRegistration(input: {
+    tenantId: string;
+    workspaceId: string;
+    providerId: string;
+    municipalRegistration: string;
+  }) {
+    const accounts = await this.prisma.clientProviderAccount.findMany({
+      where: {
+        tenantId: input.tenantId,
+        workspaceId: input.workspaceId,
+        providerId: input.providerId,
+        status: CLIENT_PROVIDER_ACCOUNT_STATUSES.ACTIVE
+      },
+      include: {
+        client: {
+          include: {
+            contacts: {
+              where: {
+                isActive: true
+              },
+              orderBy: [{ isPrimary: "desc" }, { isBilling: "desc" }, { createdAt: "asc" }]
+            }
+          }
+        }
+      }
+    });
+
+    const normalizedTarget = this.normalizeMunicipalRegistration(input.municipalRegistration);
+    return accounts.find((account) =>
+      this.normalizeMunicipalRegistration(account.municipalRegistration) === normalizedTarget
+    ) ?? null;
+  }
+
+  private normalizeMunicipalRegistration(value: string) {
+    const digits = String(value ?? "").replace(/\D/g, "");
+    return digits || String(value ?? "").trim().toLowerCase();
   }
 }

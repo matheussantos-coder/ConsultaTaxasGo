@@ -9,9 +9,10 @@
     "postinstall": "pnpm exec prisma generate --schema prisma/schema.prisma",
     "build": "turbo run build",
     "dev": "turbo run dev --parallel",
+    "import:contacts": "pnpm exec ts-node --project tools/import-contacts/tsconfig.json --transpile-only tools/import-contacts/import-contacts.ts",
     "lint": "turbo run lint",
     "test": "pnpm run test:unit && pnpm run test:integration && pnpm run test:e2e",
-    "test:unit": "node --test tests/unit/execution-core.test.cjs tests/unit/resilience-core.test.cjs tests/unit/goiania-provider.test.cjs tests/unit/goiania-protocol-phase07.test.cjs tests/unit/goiania-captcha-phase08.test.cjs tests/unit/goiania-manual-captcha-phase10.test.cjs tests/unit/goiania-duam-key.service.test.cjs",
+    "test:unit": "node --test tests/unit/execution-core.test.cjs tests/unit/resilience-core.test.cjs tests/unit/goiania-provider.test.cjs tests/unit/goiania-protocol-phase07.test.cjs tests/unit/goiania-captcha-phase08.test.cjs tests/unit/goiania-manual-captcha-phase10.test.cjs tests/unit/goiania-duam-key.service.test.cjs tests/unit/contact-import-city.test.cjs tests/unit/contact-import-service.test.cjs tests/unit/operation-service.test.cjs tests/unit/operation-client-controls.test.cjs",
     "test:integration": "node --test tests/integration/execution-core.integration.test.cjs tests/integration/resilience-foundation.integration.test.cjs tests/integration/goiania-provider.integration.test.cjs tests/integration/goiania-protocol-phase07.integration.test.cjs tests/integration/goiania-captcha-phase08.integration.test.cjs tests/integration/goiania-manual-captcha-phase10.integration.test.cjs",
     "test:e2e": "node --test tests/e2e/consultation-flow.test.cjs tests/e2e/realtime-resilience-flow.test.cjs",
     "typecheck": "turbo run typecheck",
@@ -28,6 +29,8 @@
     "eslint": "^9.27.0",
     "globals": "^15.15.0",
     "prisma": "^6.19.3",
+    "reflect-metadata": "^0.2.2",
+    "ts-node": "^10.9.2",
     "turbo": "^2.0.12",
     "typescript": "^5.8.3"
   }

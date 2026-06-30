@@ -1,5 +1,6 @@
-import { Body, Controller, Get, Param, Post, Query, Req, UseGuards } from "@nestjs/common";
+import { Body, Controller, Get, Param, Post, Query, Req, Res, StreamableFile, UseGuards } from "@nestjs/common";
 import { randomUUID } from "crypto";
+import { Response } from "express";
 import { CORRELATION_ID_HEADER, USER_ROLES } from "@fiscal/shared";
 import { CreateEmailDispatchDryRunDto } from "../../domains/email/dto/create-email-dispatch-dry-run.dto";
 import { JwtAuthGuard } from "../auth/jwt-auth.guard";
@@ -10,8 +11,10 @@ import { EmailDispatchService } from "./email-dispatch.service";
 import { EmailDispatchSenderService } from "./email-dispatch-sender.service";
 import { SendEmailDispatchDto } from "../../domains/email/dto/send-email-dispatch.dto";
 import { PollEmailDispatchStatusDto } from "../../domains/email/dto/poll-email-dispatch-status.dto";
+import { ManualEmailDispatchConfirmationDto } from "../../domains/email/dto/manual-email-dispatch-confirmation.dto";
 import { EmailDispatchStatusService } from "./email-dispatch-status.service";
 import { EmailAutoDispatchService } from "./email-auto-dispatch.service";
+import { EmailAttachmentDeliveryService } from "./email-attachment-delivery.service";
 
 @Controller("email-dispatches")
 export class EmailController {
@@ -19,8 +22,17 @@ export class EmailController {
     private readonly emailDispatchService: EmailDispatchService,
     private readonly emailDispatchSenderService: EmailDispatchSenderService,
     private readonly emailDispatchStatusService: EmailDispatchStatusService,
-    private readonly emailAutoDispatchService: EmailAutoDispatchService
+    private readonly emailAutoDispatchService: EmailAutoDispatchService,
+    private readonly emailAttachmentDeliveryService: EmailAttachmentDeliveryService
   ) {}
+
+  @Get("download/:token")
+  async downloadAttachment(@Param("token") token: string, @Res({ passthrough: true }) response: Response) {
+    const result = await this.emailAttachmentDeliveryService.readAttachmentFromToken(token);
+    response.setHeader("Content-Type", result.attachment.mimeType);
+    response.setHeader("Content-Disposition", `attachment; filename="${result.attachment.fileName}"`);
+    return new StreamableFile(result.content);
+  }
 
   @Post("dry-run")
   @UseGuards(JwtAuthGuard, TenantGuard, RolesGuard)
@@ -96,6 +108,16 @@ export class EmailController {
   pollStatus(@Param("id") id: string, @Body() _body: PollEmailDispatchStatusDto, @Req() request: any) {
     return this.emailDispatchStatusService.pollStatus({
       dispatchId: id,
+      tenantId: request.user.tenantId,
+      workspaceId: request.user.workspaceId
+    });
+  }
+
+  @Post(":id/manual-confirmation")
+  @UseGuards(JwtAuthGuard, TenantGuard, RolesGuard)
+  @Roles(USER_ROLES.ADMIN, USER_ROLES.OPERATOR, USER_ROLES.SYSTEM)
+  manualConfirmation(@Param("id") id: string, @Body() body: ManualEmailDispatchConfirmationDto, @Req() request: any) {
+    return this.emailDispatchService.manualConfirmation(id, body, {
       tenantId: request.user.tenantId,
       workspaceId: request.user.workspaceId
     });

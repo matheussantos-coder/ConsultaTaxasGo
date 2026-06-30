@@ -9,9 +9,12 @@
     ]
   },
   "include": [
+    ".next-runtime-build/types/**/*.ts",
+    ".next-runtime/types/**/*.ts",
+    ".next/types/**/*.ts",
     "next-env.d.ts",
     "src/**/*.ts",
     "src/**/*.tsx",
-    ".next/types/**/*.ts"
+    ".next-runtime-dev/types/**/*.ts"
   ]
 }

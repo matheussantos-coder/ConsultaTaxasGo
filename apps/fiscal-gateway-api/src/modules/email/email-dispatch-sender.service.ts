@@ -4,6 +4,8 @@ import {
   InternalServerErrorException,
   NotFoundException
 } from "@nestjs/common";
+import { createHash } from "crypto";
+import path from "path";
 import {
   EMAIL_ATTACHMENT_STATUSES,
   EMAIL_DELIVERY_MODES,
@@ -15,13 +17,16 @@ import { Prisma } from "@prisma/client";
 import { PrismaService } from "../prisma/prisma.service";
 import { EmailEventService } from "./email-event.service";
 import { LocawebSmtpClient, LocawebSmtpClientError } from "./locaweb-smtp.client";
+import { buildLocawebBody } from "./locaweb-mime-message.util";
+import { EmailAttachmentDeliveryService } from "./email-attachment-delivery.service";
 
 @Injectable()
 export class EmailDispatchSenderService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly emailEventService: EmailEventService,
-    private readonly locawebSmtpClient: LocawebSmtpClient
+    private readonly locawebSmtpClient: LocawebSmtpClient,
+    private readonly attachmentDeliveryService: EmailAttachmentDeliveryService
   ) {}
 
   async send(input: {
@@ -56,13 +61,30 @@ export class EmailDispatchSenderService {
 
     const deliveryMode = this.resolveDeliveryMode();
     const testModeApplied = this.isTestModeEnabled();
+    if (!testModeApplied && !this.allowRealRecipients()) {
+      throw new BadRequestException("BLOCKED_REAL_RECIPIENTS_NOT_ALLOWED");
+    }
     const effectiveRecipients = testModeApplied
       ? [this.getRequiredTestRecipient()]
       : this.asStringArray(dispatch.toEmails);
+    if (!testModeApplied) {
+      this.assertRealRecipientsAllowlisted(effectiveRecipients);
+    }
     const effectiveFromEmail = this.resolveFromAddress(dispatch.fromEmail);
     const source = process.env.SERVICE_NAME_API ?? "fiscal-gateway-api";
-
-    await this.markAttachmentsForProviderLimitation(dispatch.id, dispatch.attachments);
+    const deliveryPlan = this.attachmentDeliveryService.buildDeliveryPlan({
+      dispatchId: dispatch.id,
+      tenantId: input.tenantId,
+      workspaceId: input.workspaceId,
+      clientId: dispatch.clientId,
+      consultationId: dispatch.consultationId,
+      attachments: dispatch.attachments.map((attachment) => ({
+        id: attachment.id,
+        fileName: attachment.fileName,
+        filePath: attachment.filePath,
+        mimeType: attachment.mimeType
+      }))
+    });
 
     await this.emailEventService.createMany(dispatch.id, source, [
       {
@@ -71,8 +93,12 @@ export class EmailDispatchSenderService {
           deliveryMode,
           testModeApplied,
           fromEmail: this.maskEmail(effectiveFromEmail),
-          effectiveRecipients,
-          attachmentSupport: process.env.LOCAWEB_SMTP_ATTACHMENT_SUPPORT ?? "false"
+          effectiveRecipients: effectiveRecipients.map((recipient) => this.maskEmail(recipient)),
+          attachmentSupport: process.env.LOCAWEB_SMTP_ATTACHMENT_SUPPORT ?? "false",
+          attachmentsCount: dispatch.attachments.length,
+          attachmentDeliveryMode: deliveryPlan.deliveryMode,
+          attachmentDeliveryValidated: deliveryPlan.deliveryValidated,
+          attachmentPayloadValidated: deliveryPlan.deliveryValidated
         }
       }
     ]);
@@ -87,6 +113,7 @@ export class EmailDispatchSenderService {
           metadata: {
             ...(dispatch.metadata as Record<string, unknown> | null ?? {}),
             effectiveRecipients,
+            originalRecipients: this.asStringArray(dispatch.toEmails),
             dryRunSendAt: new Date().toISOString()
           } as Prisma.InputJsonValue
         }
@@ -116,22 +143,49 @@ export class EmailDispatchSenderService {
       throw new BadRequestException("BLOCKED_REAL_SEND_NOT_ENABLED");
     }
 
+    if (deliveryPlan.blockingReason) {
+      throw new BadRequestException(deliveryPlan.blockingReason);
+    }
+
     if (!process.env.LOCAWEB_SMTP_TOKEN?.trim()) {
       throw new BadRequestException("BLOCKED_MISSING_LOCAWEB_TOKEN");
     }
 
     try {
+      const formattedBody = await buildLocawebBody({
+        bodyText: dispatch.bodyText,
+        bodyHtml: dispatch.bodyHtml,
+        attachments: this.providerSupportsAttachments()
+          ? dispatch.attachments
+              .filter((attachment) => attachment.mimeType === "application/pdf")
+              .map((attachment) => ({
+                fileName: attachment.fileName,
+                filePath: attachment.filePath,
+                mimeType: attachment.mimeType
+              }))
+          : []
+      });
+      const providerHeaders: Record<string, string> = {
+        ...formattedBody.headers,
+        ...((dispatch.headers as Record<string, string> | null) ?? {}),
+        "x-email-mode": "real-gated"
+      };
+      const providerRequestAudit = this.buildProviderRequestAudit({
+        dispatch,
+        effectiveFromEmail,
+        effectiveRecipients,
+        providerHeaders,
+        formattedBody
+      });
+
       const response = await this.locawebSmtpClient.sendMessage({
         from: effectiveFromEmail,
         to: effectiveRecipients,
         subject: dispatch.subject,
-        body: this.decorateBodyForAttachmentSupport(dispatch.bodyText, dispatch.attachments.length > 0),
+        body: formattedBody.body,
         cc: [],
         bcc: [],
-        headers: {
-          ...(dispatch.headers as Record<string, string> | null ?? {}),
-          "x-email-mode": "real-gated"
-        }
+        headers: providerHeaders
       });
 
       const updated = await this.prisma.emailDispatch.update({
@@ -147,22 +201,44 @@ export class EmailDispatchSenderService {
           dispatchedAt: new Date(),
           lastErrorCode: null,
           lastErrorMessage: null,
-          metadata: {
-            ...(dispatch.metadata as Record<string, unknown> | null ?? {}),
+          metadata: this.buildUpdatedMetadata({
+            current: (dispatch.metadata as Record<string, unknown> | null) ?? {},
             effectiveRecipients,
+            originalRecipients: this.asStringArray(dispatch.toEmails),
+            attachmentSupport: process.env.LOCAWEB_SMTP_ATTACHMENT_SUPPORT ?? "true",
+            providerAttachmentMode: this.providerSupportsAttachments() && dispatch.attachments.length > 0 ? "mime-multipart" : "body-only",
+            attachmentDeliveryMode: deliveryPlan.deliveryMode,
+            attachmentDeliveryValidated: deliveryPlan.deliveryValidated,
+            providerRequestAudit,
+            providerResponseAudit: this.buildProviderResponseAudit(response),
             realSendAt: new Date().toISOString()
-          } as Prisma.InputJsonValue
+          })
         }
       });
+
+      if (dispatch.attachments.length) {
+        await this.prisma.emailAttachment.updateMany({
+          where: {
+            emailDispatchId: dispatch.id
+          },
+          data: {
+            attachStatus: this.providerSupportsAttachments()
+              ? EMAIL_ATTACHMENT_STATUSES.SENT
+              : EMAIL_ATTACHMENT_STATUSES.LINKED_ONLY
+          }
+        });
+      }
 
       const events = await this.emailEventService.createMany(dispatch.id, source, [
         {
           eventType: "PROVIDER_ACCEPTED",
           providerMessageId: response.providerMessageId ?? null,
           payload: {
+            providerAccepted: true,
             httpStatus: response.httpStatus,
             locationHeader: response.locationHeader ?? null,
-            effectiveRecipients
+            effectiveRecipients: effectiveRecipients.map((recipient) => this.maskEmail(recipient)),
+            providerDeliveryStage: "PROVIDER_ACCEPTED"
           }
         }
       ]);
@@ -191,6 +267,17 @@ export class EmailDispatchSenderService {
         }
       });
 
+      if (dispatch.attachments.length) {
+        await this.prisma.emailAttachment.updateMany({
+          where: {
+            emailDispatchId: dispatch.id
+          },
+          data: {
+            attachStatus: EMAIL_ATTACHMENT_STATUSES.FAILED
+          }
+        });
+      }
+
       const events = await this.emailEventService.createMany(dispatch.id, source, [
         {
           eventType: "FAILED",
@@ -210,29 +297,6 @@ export class EmailDispatchSenderService {
         effectiveRecipients
       };
     }
-  }
-
-  private async markAttachmentsForProviderLimitation(dispatchId: string, attachments: Array<{ id: string; attachStatus: string }>) {
-    if (process.env.LOCAWEB_SMTP_ATTACHMENT_SUPPORT === "true" || !attachments.length) {
-      return;
-    }
-
-    await this.prisma.emailAttachment.updateMany({
-      where: {
-        emailDispatchId: dispatchId
-      },
-      data: {
-        attachStatus: EMAIL_ATTACHMENT_STATUSES.SKIPPED_BY_PROVIDER_LIMITATION
-      }
-    });
-  }
-
-  private decorateBodyForAttachmentSupport(bodyText: string, hasAttachments: boolean) {
-    if (!hasAttachments || process.env.LOCAWEB_SMTP_ATTACHMENT_SUPPORT === "true") {
-      return bodyText;
-    }
-
-    return `${bodyText}\n\nOs documentos estao disponiveis no sistema.`;
   }
 
   private resolveFromAddress(currentFromEmail: string) {
@@ -271,6 +335,236 @@ export class EmailDispatchSenderService {
       throw new InternalServerErrorException("EMAIL_TEST_RECIPIENT_NOT_CONFIGURED");
     }
     return recipient;
+  }
+
+  private allowRealRecipients() {
+    return (process.env.EMAIL_ALLOW_REAL_RECIPIENTS ?? "false").trim().toLowerCase() === "true";
+  }
+
+  private getRealRecipientAllowlist() {
+    return (process.env.EMAIL_REAL_RECIPIENT_ALLOWLIST ?? "")
+      .split(",")
+      .map((value) => value.trim().toLowerCase())
+      .filter(Boolean);
+  }
+
+  private assertRealRecipientsAllowlisted(recipients: string[]) {
+    const allowlist = this.getRealRecipientAllowlist();
+    if (!allowlist.length) {
+      throw new BadRequestException("BLOCKED_REAL_RECIPIENT_ALLOWLIST_NOT_CONFIGURED");
+    }
+
+    const disallowed = recipients
+      .map((recipient) => recipient.trim().toLowerCase())
+      .filter((recipient) => recipient.length > 0 && !allowlist.includes(recipient));
+
+    if (disallowed.length) {
+      throw new BadRequestException("BLOCKED_REAL_RECIPIENT_NOT_ALLOWLISTED");
+    }
+  }
+
+  private providerSupportsAttachments() {
+    return this.attachmentDeliveryService.providerSupportsAttachments();
+  }
+
+  private buildUpdatedMetadata(input: {
+    current: Record<string, unknown>;
+    effectiveRecipients: string[];
+    originalRecipients: string[];
+    attachmentSupport: string;
+    providerAttachmentMode: string;
+    attachmentDeliveryMode: string;
+    attachmentDeliveryValidated: boolean;
+    providerRequestAudit: Record<string, unknown>;
+    providerResponseAudit: Record<string, unknown>;
+    realSendAt: string;
+  }) {
+    const inboxConfirmed = input.current.inboxConfirmed === true;
+    const attachmentInboxConfirmed = input.current.attachmentInboxConfirmed === true;
+    const readiness = this.buildOperationalDeliveryReadiness({
+      providerDeliveryStage: "PROVIDER_ACCEPTED",
+      inboxConfirmed,
+      attachmentInboxConfirmed
+    });
+    const next: Record<string, unknown> = {
+      ...input.current,
+      effectiveRecipients: input.effectiveRecipients,
+      originalRecipients: input.originalRecipients,
+      attachmentSupport: input.attachmentSupport,
+      providerAttachmentMode: input.providerAttachmentMode,
+      attachmentDeliveryMode: input.attachmentDeliveryMode,
+      attachmentDeliveryValidated: input.attachmentDeliveryValidated,
+      attachmentPayloadValidated: input.attachmentDeliveryValidated,
+      attachmentInboxConfirmed,
+      providerAccepted: true,
+      deliveryConfirmed: false,
+      inboxConfirmed,
+      providerDeliveryRequired: this.isProviderDeliveryRequired(),
+      operationalDeliveryReady: readiness.ready,
+      deliveryReadinessReason: readiness.reason,
+      providerSubmitStatus: "SENT",
+      inboxDeliveryStatus: "UNKNOWN",
+      attachmentInboxStatus: "UNKNOWN",
+      providerDeliveryStage: "PROVIDER_ACCEPTED",
+      providerRequestAudit: input.providerRequestAudit,
+      providerResponseAudit: input.providerResponseAudit,
+      realSendAt: input.realSendAt
+    };
+
+    const hadLegacyReason = typeof next.attachmentDeliveryLegacyReason === "string" && next.attachmentDeliveryLegacyReason.length > 0;
+    const attachmentRetestedSuccessfully =
+      input.attachmentDeliveryValidated
+      && input.attachmentDeliveryMode === "attachment"
+      && input.providerAttachmentMode === "mime-multipart";
+
+    if (hadLegacyReason && attachmentRetestedSuccessfully) {
+      next.attachmentDeliveryLegacyHistory = {
+        previousReason: next.attachmentDeliveryLegacyReason,
+        clearedAt: input.realSendAt
+      };
+      delete next.attachmentDeliveryLegacyReason;
+      next.attachmentDeliveryRetestedAt = input.realSendAt;
+      next.attachmentDeliveryRetestResult = "attachment_sent";
+    }
+
+    return next as Prisma.InputJsonValue;
+  }
+
+  private isProviderDeliveryRequired() {
+    return (process.env.EMAIL_PROVIDER_DELIVERY_REQUIRED ?? "true").trim().toLowerCase() === "true";
+  }
+
+  private buildOperationalDeliveryReadiness(input: {
+    providerDeliveryStage: string;
+    inboxConfirmed: boolean;
+    attachmentInboxConfirmed: boolean;
+  }) {
+    if (input.inboxConfirmed && input.attachmentInboxConfirmed) {
+      return {
+        ready: true,
+        reason: "INBOX_AND_ATTACHMENT_CONFIRMED"
+      };
+    }
+
+    if (input.providerDeliveryStage === "PROVIDER_SENT" || input.providerDeliveryStage === "PROVIDER_DELIVERED") {
+      return {
+        ready: false,
+        reason: "INBOX_AND_ATTACHMENT_CONFIRMATION_PENDING"
+      };
+    }
+
+    if (input.providerDeliveryStage === "PROVIDER_QUEUED") {
+      return {
+        ready: false,
+        reason: "PROVIDER_STILL_QUEUED"
+      };
+    }
+
+    if (input.providerDeliveryStage === "PROVIDER_ACCEPTED") {
+      return {
+        ready: false,
+        reason: "PROVIDER_ACCEPTED_NOT_SENT"
+      };
+    }
+
+    return {
+      ready: false,
+      reason: "PROVIDER_DELIVERY_NOT_CONFIRMED"
+    };
+  }
+
+  private buildProviderRequestAudit(input: {
+    dispatch: {
+      subject: string;
+      attachments: Array<{
+        fileName: string;
+        mimeType: string;
+        checksum: string | null;
+        sizeBytes: number | null;
+      }>;
+    };
+    effectiveFromEmail: string;
+    effectiveRecipients: string[];
+    providerHeaders: Record<string, string>;
+    formattedBody: { body: string; headers: Record<string, string> };
+  }) {
+    const providerPayload = {
+      from: input.effectiveFromEmail,
+      to: input.effectiveRecipients,
+      subject: input.dispatch.subject,
+      body: input.formattedBody.body,
+      cc: [],
+      bcc: [],
+      headers: input.providerHeaders
+    };
+    const contentType = input.providerHeaders["Content-Type"] ?? input.providerHeaders["content-type"] ?? null;
+
+    return {
+      providerName: "locaweb",
+      requestUrl: `${process.env.LOCAWEB_SMTP_API_BASE_URL ?? "https://api.smtplw.com.br"}/v1/messages`,
+      requestMethod: "POST",
+      allowedHeaders: Object.keys(input.providerHeaders).sort(),
+      fromEmail: this.maskEmail(input.effectiveFromEmail),
+      effectiveRecipients: input.effectiveRecipients.map((recipient) => this.maskEmail(recipient)),
+      subject: input.dispatch.subject,
+      payloadBytes: Buffer.byteLength(JSON.stringify(providerPayload), "utf8"),
+      mimeBoundaryPresent: typeof contentType === "string" && /boundary=/i.test(contentType),
+      contentType,
+      contentTypeMultipartMixed: typeof contentType === "string" && /multipart\/mixed/i.test(contentType),
+      contentDispositionAttachmentPresent: /Content-Disposition:\s*attachment/i.test(input.formattedBody.body),
+      attachments: input.dispatch.attachments.map((attachment) => ({
+        fileName: path.basename(attachment.fileName),
+        mimeType: attachment.mimeType,
+        sizeBytes: attachment.sizeBytes ?? null,
+        sha256: attachment.checksum ?? this.hashText(`${attachment.fileName}:${attachment.mimeType}`)
+      }))
+    };
+  }
+
+  private buildProviderResponseAudit(response: {
+    httpStatus: number;
+    accepted: boolean;
+    locationHeader?: string | null;
+    providerMessageId?: string | null;
+    rawResponse?: unknown;
+  }) {
+    return {
+      providerAccepted: response.accepted,
+      httpStatus: response.httpStatus,
+      locationHeader: response.locationHeader ?? null,
+      providerMessageId: response.providerMessageId ?? null,
+      rawResponse: this.sanitizeProviderResponse(response.rawResponse)
+    };
+  }
+
+  private sanitizeProviderResponse(rawResponse: unknown) {
+    const response = this.asRecord(rawResponse);
+    const data = this.asRecord(response.data);
+    const attributes = this.asRecord(data.attributes);
+
+    return {
+      id: data.id ?? null,
+      status: typeof attributes.status === "string" ? attributes.status : null,
+      subject: typeof attributes.subject === "string" ? attributes.subject : null,
+      from: typeof attributes.from === "string" ? this.maskEmail(attributes.from) : null,
+      to: this.maskEmailArray(attributes.to),
+      cc: this.maskEmailArray(attributes.cc),
+      bcc: this.maskEmailArray(attributes.bcc),
+      response: attributes.response ?? null,
+      links: this.asRecord(data.links)
+    };
+  }
+
+  private maskEmailArray(value: unknown) {
+    return Array.isArray(value) ? value.map((entry) => this.maskEmail(String(entry))) : [];
+  }
+
+  private asRecord(value: unknown) {
+    return value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};
+  }
+
+  private hashText(value: string) {
+    return createHash("sha256").update(value).digest("hex");
   }
 
   private asStringArray(value: unknown) {

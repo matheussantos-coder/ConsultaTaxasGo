@@ -7,6 +7,13 @@ export VNC_PORT="${VNC_PORT:-5900}"
 export XVFB_WHD="${XVFB_WHD:-1440x960x24}"
 export FLUXBOX_INIT="${FLUXBOX_INIT:-/tmp/fluxbox-init}"
 
+DISPLAY_NUMBER="${DISPLAY#:}"
+
+# Clean up stale Xvfb artifacts left by a previous failed start before launching.
+if ! xdpyinfo -display "$DISPLAY" >/dev/null 2>&1; then
+  rm -f "/tmp/.X${DISPLAY_NUMBER}-lock" "/tmp/.X11-unix/X${DISPLAY_NUMBER}"
+fi
+
 Xvfb "$DISPLAY" -screen 0 "$XVFB_WHD" >/tmp/xvfb.log 2>&1 &
 XVFB_PID=$!
 

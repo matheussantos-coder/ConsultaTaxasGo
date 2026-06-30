@@ -3,15 +3,26 @@
 import { useEffect, useState } from "react";
 import { apiBaseUrl } from "../lib/api";
 import { adminDemoAuthEnabled } from "../lib/admin-auth";
-import { useAuthStore } from "../stores/auth-store";
+import { isUsableAdminToken, useAuthStore } from "../stores/auth-store";
 
 export function SessionBootstrap({ children }: { children: React.ReactNode }) {
   const token = useAuthStore((state) => state.token);
+  const hydrated = useAuthStore((state) => state.hydrated);
   const setSession = useAuthStore((state) => state.setSession);
-  const [loading, setLoading] = useState(!token);
+  const clearSession = useAuthStore((state) => state.clearSession);
+  const [loading, setLoading] = useState(true);
+  const hasValidToken = isUsableAdminToken(token);
 
   useEffect(() => {
-    if (token) {
+    if (!hydrated) {
+      return;
+    }
+
+    if (token && !hasValidToken) {
+      clearSession();
+    }
+
+    if (hasValidToken) {
       setLoading(false);
       return;
     }
@@ -53,12 +64,12 @@ export function SessionBootstrap({ children }: { children: React.ReactNode }) {
     void bootstrap().catch(() => {
       setLoading(false);
     });
-  }, [setSession, token]);
+  }, [clearSession, hasValidToken, hydrated, setSession, token]);
 
   if (loading) {
     return (
-      <div className="flex min-h-[320px] items-center justify-center rounded-[2rem] border border-ink/10 bg-white/70 p-6 text-sm text-ink/70">
-        Preparando sessao administrativa...
+      <div className="ui-panel flex min-h-[320px] items-center justify-center p-6 text-sm text-ink/70">
+        Preparando sessão administrativa...
       </div>
     );
   }

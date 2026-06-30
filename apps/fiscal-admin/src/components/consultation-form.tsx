@@ -4,6 +4,8 @@ import { FormEvent, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAuthStore } from "../stores/auth-store";
 import { apiBaseUrl } from "../lib/api";
+import { Button } from "./ui/button";
+import { Panel } from "./ui/panel";
 
 export function ConsultationForm() {
   const router = useRouter();
@@ -56,13 +58,14 @@ export function ConsultationForm() {
   };
 
   return (
-    <form onSubmit={handleSubmit} className="grid gap-4 rounded-[2rem] border border-ink/10 bg-white p-6 shadow-sm">
+    <Panel className="p-4">
+      <form onSubmit={handleSubmit} className="grid gap-4">
       <div className="grid gap-2">
-        <label className="text-xs uppercase tracking-[0.3em] text-moss">Provider</label>
+        <label className="ui-kicker">Prefeitura</label>
         <select
           value={providerCode}
           onChange={(event) => setProviderCode(event.target.value)}
-          className="rounded-2xl border border-ink/15 bg-shell px-4 py-3"
+          className="ui-input"
         >
           <option value="goiania">Goiania Real</option>
           <option value="aparecida">Aparecida de Goiania</option>
@@ -70,34 +73,31 @@ export function ConsultationForm() {
       </div>
 
       <div className="grid gap-2">
-        <label className="text-xs uppercase tracking-[0.3em] text-moss">Inscricao Municipal</label>
+        <label className="ui-kicker">Inscricao Municipal</label>
         <input
           value={municipalRegistration}
           onChange={(event) => setMunicipalRegistration(event.target.value)}
-          className="rounded-2xl border border-ink/15 bg-shell px-4 py-3"
+          className="ui-input"
           placeholder="10404401360133 ou demo-001"
           required
         />
       </div>
 
       <div className="grid gap-2">
-        <label className="text-xs uppercase tracking-[0.3em] text-moss">Metadata JSON</label>
+        <label className="ui-kicker">Metadados JSON</label>
         <textarea
           value={metadata}
           onChange={(event) => setMetadata(event.target.value)}
-          className="min-h-32 rounded-2xl border border-ink/15 bg-shell px-4 py-3 font-mono text-sm"
+          className="ui-input min-h-32 font-mono text-sm"
         />
       </div>
 
       {error ? <p className="text-sm text-red-700">{error}</p> : null}
 
-      <button
-        type="submit"
-        disabled={submitting}
-        className="rounded-2xl bg-ink px-5 py-3 text-sm font-medium text-white transition hover:bg-ember disabled:cursor-wait disabled:opacity-70"
-      >
+      <Button type="submit" disabled={submitting} className="disabled:cursor-wait disabled:opacity-70">
         {submitting ? "Enfileirando consulta..." : "Criar consulta"}
-      </button>
-    </form>
+      </Button>
+      </form>
+    </Panel>
   );
 }

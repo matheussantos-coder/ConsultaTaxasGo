@@ -18,6 +18,13 @@ export class RetryableProviderError extends MunicipalProviderError {
   }
 }
 
+export class ProviderWindowBusyError extends MunicipalProviderError {
+  constructor(message = "GOIANIA_PROVIDER_WINDOW_BUSY") {
+    super(message, PROVIDER_ERROR_CATEGORIES.RETRYABLE, true);
+    this.name = "ProviderWindowBusyError";
+  }
+}
+
 export class BlockedProviderError extends MunicipalProviderError {
   constructor(message: string) {
     super(message, PROVIDER_ERROR_CATEGORIES.BLOCKING, false);

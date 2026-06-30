@@ -1,6 +1,11 @@
 .env
 .env.*
 !.env.example
+.env.local
+.env.development
+.env.production
+.env.sandbox
+.env.*.local
 
 node_modules/
 **/node_modules/
@@ -12,14 +17,22 @@ build/
 **/build/
 .next/
 **/.next/
+.next-runtime-dev/
+**/.next-runtime-dev/
+.next-runtime-build/
+**/.next-runtime-build/
 coverage/
 **/coverage/
 playwright-report/
 **/playwright-report/
 test-results/
 **/test-results/
+.tmp/
+**/.tmp/
 logs/
 **/logs/
+tmp/
+**/tmp/
 
 storage/
 storage/**
@@ -37,6 +50,8 @@ har/
 **/har/
 
 *.log
+*.tmp
+*.temp
 trace.txt
 **/trace.txt
 last-run.log
@@ -53,11 +68,20 @@ temp-*
 
 **/*cookie*.txt
 **/*cookies*.txt
+**/*cookie*
+**/*cookies*
+**/cookies
+**/storageState*
 **/*fase07-cookies*
 **/*token-dump*
 storage/**/*cookie*
 storage/**/*session*
 storage/**/*token*
+service-account*.json
+*service-account*.json
+*credentials*.json
+*token*.json
+eligible-production-clients.json
 
 RELATORIO_*.md
 PHASE_*_REPORT.md

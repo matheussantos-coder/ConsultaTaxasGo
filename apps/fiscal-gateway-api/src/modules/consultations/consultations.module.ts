@@ -15,6 +15,7 @@ import { RawPayloadPersistenceService } from "../../services/persistence/raw-pay
     ConsultationExecutionService,
     ConsultationQueryService,
     RawPayloadPersistenceService
-  ]
+  ],
+  exports: [ConsultationExecutionService, ConsultationQueryService]
 })
 export class ConsultationsModule {}

@@ -26,6 +26,14 @@ import { ProviderSessionsService } from "./services/persistence/provider-session
 import { EvidenceCleanupService } from "./services/providers/evidence-cleanup.service";
 import { ReverseEngineeringPersistenceService } from "./services/persistence/reverse-engineering-persistence.service";
 import { CaptchaSolverPersistenceService } from "./services/persistence/captcha-solver-persistence.service";
+import { DailyBatchQueueService } from "./queues/daily-batch.queue";
+import { DailyBatchProcessor } from "./processors/daily-batch.processor";
+import { DailyBatchScheduler } from "./schedulers/daily-batch.scheduler";
+import { DailyBatchService } from "./services/daily-batch/daily-batch.service";
+import { InternalApiService } from "./services/daily-batch/internal-api.service";
+import { OperationNotificationService } from "./services/daily-batch/operation-notification.service";
+import { EmailDispatchQueueService } from "./queues/email-dispatch.queue";
+import { EmailDispatchProcessor } from "./processors/email-dispatch.processor";
 
 @Global()
 @Module({
@@ -51,6 +59,14 @@ import { CaptchaSolverPersistenceService } from "./services/persistence/captcha-
     ProviderSessionsService,
     ReverseEngineeringPersistenceService,
     CaptchaSolverPersistenceService,
+    DailyBatchQueueService,
+    EmailDispatchQueueService,
+    DailyBatchProcessor,
+    EmailDispatchProcessor,
+    DailyBatchScheduler,
+    DailyBatchService,
+    InternalApiService,
+    OperationNotificationService,
     WorkerProviderRuntimeService,
     providerRuntimeBinding,
     EvidenceCleanupService,

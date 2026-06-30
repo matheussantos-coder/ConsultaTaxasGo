@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { useAuthStore } from "../stores/auth-store";
+import { isUsableAdminToken, useAuthStore } from "../stores/auth-store";
 import { apiBaseUrl } from "../lib/api";
 
 interface ConsultationDetailsProps {
@@ -159,8 +159,19 @@ interface RealtimePayload {
 
 const emailTestModeEnabled = (process.env.NEXT_PUBLIC_EMAIL_TEST_MODE ?? "true").toLowerCase() === "true";
 
+function fileLabel(path: string): string {
+  if (!path.trim()) {
+    return "Arquivo";
+  }
+
+  const normalized = path.replace(/\\/g, "/");
+  const segments = normalized.split("/").filter(Boolean);
+  return segments[segments.length - 1] ?? "Arquivo";
+}
+
 export function ConsultationDetails({ id }: ConsultationDetailsProps) {
   const token = useAuthStore((state) => state.token);
+  const hydrated = useAuthStore((state) => state.hydrated);
   const [liveState, setLiveState] = useState<ConsultationDetailsResponse | null>(null);
   const [streamState, setStreamState] = useState<"connecting" | "live" | "stale" | "closed">("connecting");
   const [autoDispatchFeedback, setAutoDispatchFeedback] = useState<string | null>(null);
@@ -181,7 +192,7 @@ export function ConsultationDetails({ id }: ConsultationDetailsProps) {
 
       return response.json() as Promise<ConsultationDetailsResponse>;
     },
-    enabled: Boolean(token),
+    enabled: hydrated && isUsableAdminToken(token),
     staleTime: Infinity
   });
 
@@ -546,7 +557,7 @@ export function ConsultationDetails({ id }: ConsultationDetailsProps) {
                   abrir
                 </a>
               </div>
-              <p className="mt-1 text-ink/70">{evidence.filePath}</p>
+              <p className="mt-1 text-ink/70">{fileLabel(evidence.filePath)}</p>
               <p className="mt-1 break-all text-xs text-ink/50">{evidence.checksum}</p>
               <p className="mt-2 text-xs text-ink/50">{evidence.createdAt}</p>
             </div>

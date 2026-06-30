@@ -5,13 +5,14 @@ const config: Config = {
   theme: {
     extend: {
       colors: {
-        shell: "#f5efe4",
-        ink: "#172033",
-        ember: "#d17b0f",
-        moss: "#4f6b52"
+        shell: "rgb(var(--color-surface-muted) / <alpha-value>)",
+        ink: "rgb(var(--color-text) / <alpha-value>)",
+        ember: "rgb(var(--color-primary) / <alpha-value>)",
+        moss: "rgb(var(--color-text-muted) / <alpha-value>)"
       },
       fontFamily: {
-        sans: ["var(--font-sans)"]
+        sans: ["var(--font-sans)"],
+        mono: ["var(--font-mono)"]
       }
     }
   },

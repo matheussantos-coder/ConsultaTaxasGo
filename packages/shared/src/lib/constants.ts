@@ -1,5 +1,10 @@
 export const CONSULTATION_QUEUE = "consultations";
 export const CONSULTATION_DLQ_QUEUE = "consultations-dlq";
+export const DAILY_BATCH_QUEUE = "daily-tax-batch";
+export const DAILY_BATCH_JOB = "daily-municipal-validation";
+export const DAILY_BATCH_MANUAL_JOB = "daily-municipal-validation-manual";
+export const EMAIL_DISPATCH_QUEUE = "email-dispatch";
+export const EMAIL_DISPATCH_JOB = "send-tax-email";
 export const CONSULTATION_REALTIME_CHANNEL = "consultations.realtime";
 export const CONSULTATION_REALTIME_HEARTBEAT_MS = 15000;
 export const CORRELATION_ID_HEADER = "x-correlation-id";
@@ -118,6 +123,7 @@ export const EMAIL_EVENT_TYPES = {
   PROVIDER_REQUESTED: "PROVIDER_REQUESTED",
   PROVIDER_ACCEPTED: "PROVIDER_ACCEPTED",
   STATUS_POLLED: "STATUS_POLLED",
+  MANUAL_INBOX_CONFIRMED: "MANUAL_INBOX_CONFIRMED",
   DELIVERED: "DELIVERED",
   BOUNCED: "BOUNCED",
   OPENED: "OPENED",

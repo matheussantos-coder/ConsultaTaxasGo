@@ -45,6 +45,28 @@ export interface ConsultationJobPayload {
   enqueuedAt?: string;
 }
 
+export interface DailyBatchJobPayload {
+  trigger: "scheduled" | "manual";
+  requestedDate?: string;
+  dryRun?: boolean;
+  force?: boolean;
+  requestedBy?: string;
+  cityOrder?: string[];
+}
+
+export interface EmailDispatchJobPayload {
+  consultationId: string;
+  tenantId: string;
+  workspaceId: string;
+  trigger: "daily-batch" | "manual";
+  dryRun: boolean;
+  batchId?: string;
+  cityCode?: string;
+  dailyRunId?: string;
+  referenceDate?: string;
+  manualReprocess?: boolean;
+}
+
 export interface ProviderMockDebt {
   type: string;
   year: number;
@@ -864,4 +886,48 @@ export interface ConsultationDetailsView {
     createdAt: string;
     metadata: Record<string, unknown> | null;
   }>;
+}
+
+export type OperationalOutcomeValue =
+  | "SUCCESS"
+  | "MANUAL_REVIEW"
+  | "BLOCKED"
+  | "PROVIDER_UNAVAILABLE"
+  | "RETRY_LATER"
+  | "PENDING";
+
+export interface OperationBatchClientItem {
+  consultationId: string;
+  clientId: string | null;
+  clientName: string | null;
+  providerCode: string;
+  municipalRegistration: string;
+  status: ConsultationStatusValue;
+  operationalOutcome: OperationalOutcomeValue;
+  errorCode: string | null;
+  errorMessage: string | null;
+  reviewReason: string | null;
+  hasDebts: boolean;
+  hasPdf: boolean;
+  sent: boolean;
+  simulatedDispatch: boolean;
+  createdAt: string;
+  startedAt: string | null;
+  finishedAt: string | null;
+}
+
+export interface OperationBatchClientsResponse {
+  batchId: string;
+  totals: {
+    total: number;
+    success: number;
+    manualReview: number;
+    blocked: number;
+    providerUnavailable: number;
+    retryLater: number;
+    pending: number;
+  };
+  page: number;
+  pageSize: number;
+  items: OperationBatchClientItem[];
 }

@@ -92,7 +92,7 @@ export class GoianiaScarrEmissionService {
 
     const contentType = await activePage.evaluate(() => document.contentType || "text/html");
     const html = await activePage.content();
-    const effectiveDuamKey = metadata.duamKey ?? this.extractDuamKey(activePage.url());
+    const effectiveDuamKey = this.resolveEffectiveDuamKey(metadata.duamKey, activePage.url());
     const popupContext = await activePage.evaluate(() => ({
       referrer: document.referrer || null,
       openerPresent: Boolean(window.opener),
@@ -107,7 +107,7 @@ export class GoianiaScarrEmissionService {
     );
     const nativePdf = await nativePdfCapture.waitForPdf();
     nativePdfCapture.dispose();
-    let finalArtifactType: "PDF" | "HTML" = "HTML";
+    let finalArtifactType: "PDF" | "PDF_PREVIEW" | "HTML" = "HTML";
     let pdfError: string | null = null;
 
     await this.evidence.persistArtifact(context, {
@@ -175,8 +175,15 @@ export class GoianiaScarrEmissionService {
       const generatedPdf = await this.tryGeneratePdfFromHtml(activePage, html);
       if (generatedPdf) {
         const checksum = createHash("sha256").update(generatedPdf).digest("hex");
+        const operationalGuideCandidate = this.isOperationalGuideCandidate({
+          finalUrl: activePage.url(),
+          duamKey: effectiveDuamKey,
+          selectedDebt
+        });
         await this.evidence.persistArtifact(context, {
-          evidenceType: CONSULTATION_EVIDENCE_TYPES.PDF_CAPTURED,
+          evidenceType: operationalGuideCandidate
+            ? CONSULTATION_EVIDENCE_TYPES.PDF_CAPTURED
+            : CONSULTATION_EVIDENCE_TYPES.PDF_PREVIEW,
           fileName: `${context.consultationId}-duam-final.pdf`,
           content: generatedPdf,
           mimeType: "application/pdf",
@@ -189,10 +196,11 @@ export class GoianiaScarrEmissionService {
             popupContext,
             checksum,
             source: "html-to-pdf",
+            operationalGuideCandidate,
             operationalFingerprintHash: metadata.operationalFingerprintHash ?? null
           }
         });
-        finalArtifactType = "PDF";
+        finalArtifactType = operationalGuideCandidate ? "PDF" : "PDF_PREVIEW";
         await this.runtime.persistPdfInterception(context, {
           requestUrl: activePage.url(),
           requestMethod: "GET",
@@ -206,6 +214,7 @@ export class GoianiaScarrEmissionService {
             duamKey: effectiveDuamKey,
             source: "html-to-pdf",
             checksum,
+            operationalGuideCandidate,
             allowRealEmission: metadata.allowRealEmission,
             allowRealPdfCapture: metadata.allowRealPdfCapture,
             popupDetected: emissionResult.popupDetected,
@@ -299,6 +308,7 @@ export class GoianiaScarrEmissionService {
           finalUrl: activePage.url(),
           selectedDebt,
           popupContext,
+          pdfPreviewGenerated: finalArtifactType === "PDF_PREVIEW",
           pdfError,
           operationalFingerprintHash: metadata.operationalFingerprintHash ?? null
         }
@@ -415,6 +425,27 @@ export class GoianiaScarrEmissionService {
     } catch {
       return null;
     }
+  }
+
+  private resolveEffectiveDuamKey(duamKey: string | null | undefined, finalUrl: string) {
+    const normalized = typeof duamKey === "string" ? duamKey.trim() : "";
+    if (normalized && normalized.toLowerCase() !== "pending" && normalized.toLowerCase() !== "null") {
+      return normalized;
+    }
+
+    return this.extractDuamKey(finalUrl);
+  }
+
+  private isOperationalGuideCandidate(input: {
+    finalUrl: string;
+    duamKey: string | null;
+    selectedDebt: { checked?: boolean | null } | null;
+  }) {
+    const finalUrl = input.finalUrl.trim();
+    const selectedChecked = input.selectedDebt?.checked === true;
+    const guideKey = input.duamKey ?? this.extractDuamKey(finalUrl);
+
+    return selectedChecked && Boolean(guideKey) && !/ListaDebitos/i.test(finalUrl);
   }
 
   private maskCookies(cookies: Array<{

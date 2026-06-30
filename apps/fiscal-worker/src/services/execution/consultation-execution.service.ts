@@ -297,6 +297,12 @@ export class ConsultationExecutionService {
     executionStartedAt: number
   ) {
     const classification = this.providerErrorClassifier.classify(error);
+
+    if (this.isGoianiaProviderWindowBusy(consultation.provider?.code, classification.reason)) {
+      await this.handleGoianiaProviderWindowBusy(consultation, executionStartedAt);
+      return;
+    }
+
     const nextRetryCount = consultation.retryCount + 1;
     const shouldRetry =
       this.isRetryAllowed(policy, classification.category, classification.reason, classification.retryable) &&
@@ -476,6 +482,79 @@ export class ConsultationExecutionService {
     });
   }
 
+  private async handleGoianiaProviderWindowBusy(
+    consultation: Consultation & { provider?: { code: string } },
+    executionStartedAt: number
+  ) {
+    const currentMetadata = (consultation.metadata as Record<string, unknown> | null) ?? {};
+    const previousRequeues = this.readCount(currentMetadata.windowBusyRequeues);
+    const nextWindowBusyRequeues = previousRequeues + 1;
+    const retryDelay = this.resolveGoianiaWindowBusyDelay(nextWindowBusyRequeues);
+
+    await this.prisma.consultation.update({
+      where: { id: consultation.id },
+      data: {
+        status: ConsultationStatus.QUEUED,
+        failedAt: null,
+        errorMessage: null,
+        lockedAt: null,
+        lockToken: null,
+        lockExpiresAt: null,
+        assignedWorkerId: null,
+        lastHeartbeatAt: null,
+        timeoutAt: null,
+        metadata: {
+          ...currentMetadata,
+          providerWindowStatus: "REQUEUED_BUSY",
+          providerWindowScope: "provider:goiania:concurrency",
+          providerWindowPending: true,
+          providerWindowBusyAt: new Date().toISOString(),
+          providerWindowBusyReason: "GOIANIA_PROVIDER_WINDOW_BUSY",
+          windowBusyRequeues: nextWindowBusyRequeues,
+          requeued: true,
+          lastOperationalRequeueAt: new Date().toISOString(),
+          lastOperationalRequeueDelayMs: retryDelay
+        } as Prisma.InputJsonValue
+      }
+    });
+
+    await this.executionEvents.create({
+      consultationId: consultation.id,
+      correlationId: consultation.correlationId,
+      tenantId: consultation.tenantId,
+      workspaceId: consultation.workspaceId,
+      providerId: consultation.providerId,
+      type: ExecutionEventType.RETRY_SCHEDULED,
+      level: ExecutionEventLevel.WARN,
+      message: "GOIANIA_PROVIDER_WINDOW_BUSY_REQUEUED",
+      metadata: {
+        workerId: this.workerIdentity.workerId,
+        executionStage: "goiania_provider_window_busy_requeued",
+        providerCode: consultation.provider?.code ?? "unknown",
+        retryCount: consultation.retryCount,
+        attempt: consultation.retryCount,
+        category: "GOIANIA_PROVIDER_WINDOW_BUSY",
+        operationalRequeue: true,
+        windowBusyRequeues: nextWindowBusyRequeues,
+        retryDelayMs: retryDelay,
+        durationMs: Date.now() - executionStartedAt
+      }
+    });
+
+    await this.queueService.enqueueConsultation({
+      consultationId: consultation.id,
+      tenantId: consultation.tenantId,
+      workspaceId: consultation.workspaceId,
+      providerId: consultation.providerId,
+      providerCode: consultation.provider?.code ?? "unknown",
+      correlationId: consultation.correlationId,
+      municipalRegistration: consultation.municipalRegistration,
+      attempt: consultation.retryCount
+    }, retryDelay, {
+      deduplicationSuffix: `window_busy_${nextWindowBusyRequeues}`
+    });
+  }
+
   private isRetryAllowed(
     policy: ProviderExecutionPolicy,
     category: string,
@@ -494,6 +573,10 @@ export class ConsultationExecutionService {
     }
 
     return classifierRetryable;
+  }
+
+  private isGoianiaProviderWindowBusy(providerCode: string | undefined, reason: string) {
+    return providerCode === "goiania" && String(reason ?? "").trim() === "GOIANIA_PROVIDER_WINDOW_BUSY";
   }
 
   private buildRetryAliases(category: string) {
@@ -680,6 +763,20 @@ export class ConsultationExecutionService {
     }
 
     return ExecutionEventLevel.INFO;
+  }
+
+  private resolveGoianiaWindowBusyDelay(windowBusyRequeues: number) {
+    if (windowBusyRequeues <= 1) {
+      return 30_000;
+    }
+    if (windowBusyRequeues === 2) {
+      return 60_000;
+    }
+    return 120_000;
+  }
+
+  private readCount(value: unknown) {
+    return typeof value === "number" && Number.isFinite(value) && value >= 0 ? Math.trunc(value) : 0;
   }
 
   private createChecksum(payload: Record<string, unknown>) {

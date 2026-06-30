@@ -8,6 +8,7 @@ COPY packages ./packages
 COPY apps/fiscal-worker ./apps/fiscal-worker
 COPY prisma ./prisma
 COPY providers ./providers
+COPY tools ./tools
 RUN pnpm install --frozen-lockfile --ignore-scripts
 
 FROM deps AS build

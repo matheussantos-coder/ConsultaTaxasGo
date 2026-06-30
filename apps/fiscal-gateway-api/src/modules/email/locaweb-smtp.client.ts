@@ -62,10 +62,7 @@ export class LocawebSmtpClient {
       httpStatus: response.status,
       providerMessageId: apiMessageId,
       found: response.ok,
-      status:
-        response.ok && rawResponse && typeof rawResponse === "object" && "status" in rawResponse
-          ? String((rawResponse as Record<string, unknown>).status)
-          : null,
+      status: this.extractMessageStatus(rawResponse, response.ok),
       rawResponse
     };
   }
@@ -162,5 +159,29 @@ export class LocawebSmtpClient {
       default:
         return new LocawebSmtpClientError("LOCAWEB_SMTP_SEND_FAILED", "LOCAWEB_SMTP_SEND_FAILED", httpStatus, rawResponse);
     }
+  }
+
+  private extractMessageStatus(rawResponse: unknown, responseOk: boolean) {
+    if (!responseOk || !rawResponse || typeof rawResponse !== "object") {
+      return null;
+    }
+
+    const direct = (rawResponse as Record<string, unknown>).status;
+    if (typeof direct === "string" && direct.trim()) {
+      return direct;
+    }
+
+    const data = (rawResponse as Record<string, unknown>).data;
+    if (!data || typeof data !== "object") {
+      return null;
+    }
+
+    const attributes = (data as Record<string, unknown>).attributes;
+    if (!attributes || typeof attributes !== "object") {
+      return null;
+    }
+
+    const nested = (attributes as Record<string, unknown>).status;
+    return typeof nested === "string" && nested.trim() ? nested : null;
   }
 }

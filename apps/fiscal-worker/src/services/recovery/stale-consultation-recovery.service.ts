@@ -108,6 +108,8 @@ export class StaleConsultationRecoveryService implements OnModuleInit, OnModuleD
         correlationId: consultation.correlationId,
         municipalRegistration: consultation.municipalRegistration,
         attempt: consultation.retryCount
+      }, 0, {
+        deduplicationSuffix: `stale_recovery_${Date.now()}`
       });
     }
   }

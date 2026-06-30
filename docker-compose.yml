@@ -1,12 +1,17 @@
+x-common-env: &common-env
+  TZ: America/Sao_Paulo
+
 services:
   postgres:
     image: postgres:16-alpine
     container_name: fiscal-postgres
     restart: unless-stopped
     environment:
+      <<: *common-env
       POSTGRES_DB: ${POSTGRES_DB}
       POSTGRES_USER: ${POSTGRES_USER}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      PGTZ: America/Sao_Paulo
     ports:
       - "5432:5432"
     volumes:
@@ -23,6 +28,8 @@ services:
     image: redis:7-alpine
     container_name: fiscal-redis
     restart: unless-stopped
+    environment:
+      <<: *common-env
     command: ["redis-server", "--appendonly", "yes"]
     ports:
       - "6379:6379"
@@ -45,6 +52,7 @@ services:
     env_file:
       - .env
     environment:
+      <<: *common-env
       DATABASE_URL: ${DATABASE_URL}
       POSTGRES_HOST: ${POSTGRES_HOST:-postgres}
       REDIS_URL: ${REDIS_URL}
@@ -65,6 +73,7 @@ services:
       - fiscal-traces-data:/app/storage/traces
       - fiscal-html-data:/app/storage/html
       - fiscal-har-data:/app/storage/har
+      - fiscal-reports-data:/app/storage/reports
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3001/health || exit 1"]
       interval: 15s
@@ -82,11 +91,13 @@ services:
     env_file:
       - .env
     environment:
+      <<: *common-env
       DATABASE_URL: ${DATABASE_URL}
       POSTGRES_HOST: ${POSTGRES_HOST:-postgres}
       REDIS_URL: ${REDIS_URL}
       REDIS_HOST: ${REDIS_HOST:-redis}
       SERVICE_NAME_WORKER: ${SERVICE_NAME_WORKER:-fiscal-worker}
+      INTERNAL_API_BASE_URL: ${INTERNAL_API_BASE_URL:-http://api:3001}
       EVIDENCE_STORAGE_ROOT: /app/storage/evidences
       REVERSE_ENGINEERING_STORAGE_ROOT: /app/storage
       NOPECHA_EXTENSION_PATH: ${NOPECHA_EXTENSION_CONTAINER_PATH:-/app/storage/browser-extensions/nopecha}
@@ -104,6 +115,7 @@ services:
       - fiscal-traces-data:/app/storage/traces
       - fiscal-html-data:/app/storage/html
       - fiscal-har-data:/app/storage/har
+      - fiscal-reports-data:/app/storage/reports
       - "${NOPECHA_EXTENSION_PATH:-./storage/browser-extensions/nopecha-placeholder}:${NOPECHA_EXTENSION_CONTAINER_PATH:-/app/storage/browser-extensions/nopecha}:ro"
     ports:
       - "6080:6080"
@@ -117,13 +129,14 @@ services:
     env_file:
       - .env
     environment:
+      <<: *common-env
       NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:3001}
       NEXT_PUBLIC_ADMIN_REQUIRE_AUTH: ${ADMIN_REQUIRE_AUTH:-true}
       NEXT_PUBLIC_ADMIN_DEMO_AUTH_ENABLED: ${ADMIN_DEMO_AUTH_ENABLED:-false}
       PORT: ${FRONTEND_PORT:-3000}
     depends_on:
       api:
-        condition: service_started
+        condition: service_healthy
     ports:
       - "3000:3000"
     healthcheck:
@@ -145,3 +158,4 @@ volumes:
   fiscal-traces-data:
   fiscal-html-data:
   fiscal-har-data:
+  fiscal-reports-data:

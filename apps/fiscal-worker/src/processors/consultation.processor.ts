@@ -7,6 +7,7 @@ import { ConsultationExecutionService } from "../services/execution/consultation
 @Injectable()
 export class ConsultationProcessor implements OnModuleDestroy {
   private readonly logger = new Logger(ConsultationProcessor.name);
+  private readonly concurrency = this.readConcurrency();
   private readonly connection = new IORedis(process.env.REDIS_URL ?? "redis://localhost:6379", {
     maxRetriesPerRequest: null
   });
@@ -18,7 +19,7 @@ export class ConsultationProcessor implements OnModuleDestroy {
     (job) => this.process(job),
     {
       connection: this.connection,
-      concurrency: 5
+      concurrency: this.concurrency
     }
   );
 
@@ -27,7 +28,7 @@ export class ConsultationProcessor implements OnModuleDestroy {
   ) {}
 
   start() {
-    this.logger.log("Consultation worker started");
+    this.logger.log(`Consultation worker started with concurrency=${this.concurrency}`);
   }
 
   async process(job: Job<ConsultationJobPayload>) {
@@ -38,5 +39,13 @@ export class ConsultationProcessor implements OnModuleDestroy {
     await this.worker.close();
     await this.queueEvents.close();
     await this.connection.quit();
+  }
+
+  private readConcurrency() {
+    const raw = Number(process.env.CONSULTATION_WORKER_CONCURRENCY ?? "1");
+    if (!Number.isFinite(raw) || raw <= 0) {
+      return 1;
+    }
+    return Math.trunc(raw);
   }
 }

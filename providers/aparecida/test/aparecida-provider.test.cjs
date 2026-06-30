@@ -248,3 +248,159 @@ test("AparecidaProvider emits operational runtime events for bootstrap, taxpayer
   assert.equal(typeof emittedEvents[1].durationMs, "number");
   assert.equal(typeof emittedEvents[5].debtCount, "number");
 });
+
+test("AparecidaProvider classifica fetch failed na captura de guia", async () => {
+  const runtimeStub = {
+    async emitEvent() {
+      return;
+    },
+    async persistEvidence() {
+      return;
+    },
+    async persistPdfInterception() {
+      return;
+    },
+    async persistProtocolStep() {
+      return;
+    }
+  };
+  const provider = new AparecidaProvider(
+    {
+      async bootstrap() {
+        return {
+          token: "public-token",
+          moduleCode: "24",
+          login: "$SERVICOSONLINE",
+          bootstrapAt: new Date().toISOString()
+        };
+      }
+    },
+    {
+      async carregarAtributos() {
+        return fixture.attributes;
+      },
+      async pesquisarContribuintes() {
+        return [realDebtsFixture.taxpayer];
+      }
+    },
+    {
+      async getInscricoesDoContribuinte() {
+        return "3110122302";
+      },
+      async atualizaDividaContribuinte() {
+        return;
+      },
+      async getDadosRelatorioExtratoDivida() {
+        return {
+          nomeRelatorio: "divida_aparecida",
+          formatoRelatorio: "jasper",
+          endereco: realDebtsFixture.taxpayer.endereco
+        };
+      },
+      async pesquisarDebitos() {
+        return realDebtsFixture.debtResponse;
+      }
+    },
+    new AparecidaDebtMapper(),
+    {
+      async generateGuide() {
+        throw new Error("fetch failed");
+      }
+    },
+    runtimeStub
+  );
+
+  const result = await provider.executeConsultation({
+    consultationId: "consultation-fetch-failed",
+    tenantId: "tenant-1",
+    workspaceId: "workspace-1",
+    providerId: "provider-1",
+    providerCode: "aparecida",
+    municipalRegistration: "54067594000187",
+    correlationId: "corr-fetch",
+    retryCount: 0
+  });
+
+  assert.equal(
+    result.metadata.guideArtifacts.some((item) => item.failureCategory === "APARECIDA_JASPER_FETCH_FAILED"),
+    true
+  );
+});
+
+test("AparecidaProvider classifica timeout na captura de guia", async () => {
+  const runtimeStub = {
+    async emitEvent() {
+      return;
+    },
+    async persistEvidence() {
+      return;
+    },
+    async persistPdfInterception() {
+      return;
+    },
+    async persistProtocolStep() {
+      return;
+    }
+  };
+  const provider = new AparecidaProvider(
+    {
+      async bootstrap() {
+        return {
+          token: "public-token",
+          moduleCode: "24",
+          login: "$SERVICOSONLINE",
+          bootstrapAt: new Date().toISOString()
+        };
+      }
+    },
+    {
+      async carregarAtributos() {
+        return fixture.attributes;
+      },
+      async pesquisarContribuintes() {
+        return [realDebtsFixture.taxpayer];
+      }
+    },
+    {
+      async getInscricoesDoContribuinte() {
+        return "3110122302";
+      },
+      async atualizaDividaContribuinte() {
+        return;
+      },
+      async getDadosRelatorioExtratoDivida() {
+        return {
+          nomeRelatorio: "divida_aparecida",
+          formatoRelatorio: "jasper",
+          endereco: realDebtsFixture.taxpayer.endereco
+        };
+      },
+      async pesquisarDebitos() {
+        return realDebtsFixture.debtResponse;
+      }
+    },
+    new AparecidaDebtMapper(),
+    {
+      async generateGuide() {
+        throw new Error("page.goto: Timeout 45000ms exceeded");
+      }
+    },
+    runtimeStub
+  );
+
+  const result = await provider.executeConsultation({
+    consultationId: "consultation-timeout",
+    tenantId: "tenant-1",
+    workspaceId: "workspace-1",
+    providerId: "provider-1",
+    providerCode: "aparecida",
+    municipalRegistration: "54067594000187",
+    correlationId: "corr-timeout",
+    retryCount: 0
+  });
+
+  assert.equal(
+    result.metadata.guideArtifacts.some((item) => item.failureCategory === "APARECIDA_TIMEOUT"),
+    true
+  );
+});

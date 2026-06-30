@@ -17,6 +17,7 @@ import {
   ProviderExecutionContext,
   ProviderExecutionPayload,
   ProviderRuntimeBridge,
+  ProviderWindowBusyError,
   RetryableProviderError,
   PortalUnavailableProviderError,
   SessionExpiredProviderError,
@@ -51,6 +52,7 @@ import { GoianiaPortalTributosFlowService } from "./portaltributos/goiania-porta
 @Injectable()
 export class GoianiaProvider implements MunicipalProvider, OnModuleInit {
   readonly code = "goiania";
+  private static readonly MIN_AUTOMATIC_EXECUTION_TIMEOUT_MS = 300_000;
 
   constructor(
     @Inject(PROVIDER_RUNTIME_TOKEN)
@@ -121,24 +123,24 @@ export class GoianiaProvider implements MunicipalProvider, OnModuleInit {
     const allowRealPdfCapture =
       this.resolveBooleanFlag(metadata?.allowRealPdfCapture, process.env.GOIANIA_ALLOW_REAL_PDF_CAPTURE, false) &&
       reverseEngineeringOptions.safePdfMode === false;
-    const providerWindowWaitTimeoutMs = this.readPositiveNumber(
-      process.env.GOIANIA_PROVIDER_WINDOW_WAIT_TIMEOUT_MS,
-      600_000
+    const providerWindowAcquireTimeoutMs = this.readPositiveNumber(
+      process.env.GOIANIA_PROVIDER_WINDOW_ACQUIRE_TIMEOUT_MS,
+      5_000
     );
     const providerCooldownMs = Math.max(
       0,
       Number(process.env.GOIANIA_PROVIDER_COOLDOWN_MS ?? String(process.env.GOIANIA_BATCH_DELAY_MS ?? "5000"))
     );
-    const providerExecutionTimeoutMs = this.readPositiveNumber(process.env.GOIANIA_PROVIDER_TIMEOUT_MS, 300_000);
+    const providerExecutionTimeoutMs = this.resolveProviderExecutionTimeoutMs(captchaMode);
     const providerWindowLeaseMs = providerExecutionTimeoutMs + providerCooldownMs + 60_000;
     await this.twoCaptchaBootstrap.assertReady(context);
     const gate = await this.executionGate.enter(context, {
       leaseMs: providerWindowLeaseMs,
-      waitTimeoutMs: providerWindowWaitTimeoutMs
+      acquireTimeoutMs: providerWindowAcquireTimeoutMs
     });
 
     if (!gate) {
-      throw new RetryableProviderError("Execucao Goiania aguardando janela de concorrencia");
+      throw new ProviderWindowBusyError();
     }
 
     const captchaProviderSelection = this.captchaProviderSelector.resolveSelection();
@@ -675,7 +677,7 @@ export class GoianiaProvider implements MunicipalProvider, OnModuleInit {
 
       let debtDetailPayload: Awaited<ReturnType<GoianiaPortalTributosDebtService["captureDebtDetailResponse"]>> | null = null;
       let duamKey: string | null = null;
-      let finalArtifactType: "HTML" | "PDF" | null = null;
+      let finalArtifactType: "HTML" | "PDF" | "PDF_PREVIEW" | null = null;
       const operationalFingerprints = this.buildOperationalFingerprints(
         context,
         dueDateSelection.selectedDate,
@@ -1551,6 +1553,19 @@ export class GoianiaProvider implements MunicipalProvider, OnModuleInit {
   private readPositiveNumber(value: string | undefined, fallback: number) {
     const parsed = Number(value);
     return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
+  }
+
+  private resolveProviderExecutionTimeoutMs(captchaMode: string) {
+    const configuredTimeoutMs = this.readPositiveNumber(
+      process.env.GOIANIA_PROVIDER_TIMEOUT_MS,
+      GoianiaProvider.MIN_AUTOMATIC_EXECUTION_TIMEOUT_MS
+    );
+    if (captchaMode === "manual_assisted") {
+      const manualCaptchaTimeoutMs = this.readPositiveNumber(process.env.MANUAL_CAPTCHA_TIMEOUT_MS, 180_000);
+      return Math.max(configuredTimeoutMs, manualCaptchaTimeoutMs + 120_000);
+    }
+
+    return Math.max(GoianiaProvider.MIN_AUTOMATIC_EXECUTION_TIMEOUT_MS, configuredTimeoutMs);
   }
 
   private resolveHeadlessBrowserMode(manualAssistedMode: boolean) {

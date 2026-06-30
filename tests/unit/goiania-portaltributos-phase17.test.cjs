@@ -40,6 +40,9 @@ function createRuntimeStub() {
         ...input
       };
     },
+    async persistProtocolStep() {
+      return;
+    },
     async recordMetric() {
       return;
     }
@@ -113,6 +116,11 @@ test("GoianiaScarrEmissionService persists final DUAM HTML evidence", async () =
   const service = new GoianiaScarrEmissionService(
     runtime,
     {
+      async selectFirstEnabledDebt() {
+        return {
+          debtReference: "DUAM-TESTE"
+        };
+      },
       async triggerFirstEmissionAction() {
         return {
           triggered: true,
@@ -133,18 +141,37 @@ test("GoianiaScarrEmissionService persists final DUAM HTML evidence", async () =
     }
   );
 
+  const browserContext = {
+    on() {},
+    off() {},
+    async cookies() {
+      return [];
+    },
+    async waitForEvent() {
+      throw new Error("no response");
+    },
+    pages() {
+      return [page];
+    },
+    async newPage() {
+      return {
+        async setContent() {},
+        async pdf() {
+          throw new Error("pdf disabled");
+        },
+        async close() {}
+      };
+    }
+  };
   const page = {
     context() {
-      return {
-        pages() {
-          return [page];
-        },
-        waitForEvent() {
-          return Promise.reject(new Error("no response"));
-        }
-      };
+      return browserContext;
     },
     async waitForLoadState() {},
+    async waitForTimeout() {},
+    async pdf() {
+      throw new Error("pdf not available");
+    },
     async evaluate() {
       return "text/html";
     },
@@ -165,4 +192,89 @@ test("GoianiaScarrEmissionService persists final DUAM HTML evidence", async () =
   assert.equal(result.contentType, "text/html");
   assert.equal(runtime.evidences.some((entry) => entry.evidenceType === "HTML_DUAM_CAPTURED"), true);
   assert.equal(runtime.events.some((entry) => entry.type === "HTML_DUAM_CAPTURED"), true);
+});
+
+test("GoianiaScarrEmissionService salva html-to-pdf como PDF_PREVIEW quando a pagina final ainda e ListaDebitos", async () => {
+  const runtime = createRuntimeStub();
+  const service = new GoianiaScarrEmissionService(
+    runtime,
+    {
+      async selectFirstEnabledDebt() {
+        return {
+          checked: false,
+          debtReference: "DUAM-TESTE"
+        };
+      },
+      async triggerFirstEmissionAction() {
+        return {
+          triggered: true,
+          popupDetected: false,
+          navigated: false
+        };
+      }
+    },
+    {
+      async captureScreenshot() {},
+      async persistArtifact(ctx, input) {
+        return runtime.persistEvidence(ctx, input);
+      }
+    },
+    {
+      async pdfCaptured() {
+        throw new Error("should not emit operational pdf capture");
+      }
+    }
+  );
+
+  const browserContext = {
+    on() {},
+    off() {},
+    async cookies() {
+      return [];
+    },
+    async waitForEvent() {
+      throw new Error("no response");
+    },
+    pages() {
+      return [page];
+    },
+    async newPage() {
+      return {
+        async setContent() {},
+        async pdf() {
+          return Buffer.from("%PDF-1.4\nListaDebitos Selecione um debito");
+        },
+        async close() {}
+      };
+    }
+  };
+  const page = {
+    context() {
+      return browserContext;
+    },
+    async waitForLoadState() {},
+    async waitForTimeout() {},
+    async pdf() {
+      throw new Error("pdf not available");
+    },
+    async evaluate() {
+      return "text/html";
+    },
+    async content() {
+      return "<html><title>ListaDebitos</title><body>Selecione um debito</body></html>";
+    },
+    url() {
+      return "https://tributos.goiania.go.gov.br/PortalTributos/ListaDebitos";
+    }
+  };
+
+  const result = await service.emitFirstDuam(context, page, {
+    duamKey: "pending",
+    allowRealEmission: true,
+    allowRealPdfCapture: false
+  });
+
+  assert.equal(result.finalArtifactType, "PDF_PREVIEW");
+  assert.equal(runtime.evidences.some((entry) => entry.evidenceType === "PDF_PREVIEW"), true);
+  assert.equal(runtime.evidences.some((entry) => entry.evidenceType === "PDF_CAPTURED"), false);
 });

@@ -1,5 +1,5 @@
 import { Body, Controller, Post } from "@nestjs/common";
-import { IsArray, IsEmail, IsString } from "class-validator";
+import { IsArray, IsEmail, IsOptional, IsString } from "class-validator";
 import { JwtPrincipal } from "@fiscal/shared";
 import { AuthService } from "./auth.service";
 
@@ -21,8 +21,13 @@ class DemoTokenDto {
 }
 
 class PasswordLoginDto {
+  @IsOptional()
   @IsString()
   username!: string;
+
+  @IsOptional()
+  @IsString()
+  email?: string;
 
   @IsString()
   password!: string;
@@ -34,7 +39,7 @@ export class AuthController {
 
   @Post("login")
   login(@Body() body: PasswordLoginDto) {
-    return this.authService.loginWithPassword(body.username, body.password);
+    return this.authService.loginWithPassword(body.username ?? body.email ?? "", body.password);
   }
 
   @Post("token")

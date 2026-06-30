@@ -12,6 +12,22 @@ import {
 
 @Injectable()
 export class ProviderPolicyService {
+  private static readonly GOIANIA_MIN_AUTOMATIC_TIMEOUT_MS = 300_000;
+
+  private readPositiveIntegerEnv(name: string): number | null {
+    const raw = process.env[name];
+    if (!raw) {
+      return null;
+    }
+
+    const parsed = Number(raw);
+    if (!Number.isInteger(parsed) || parsed < 0) {
+      return null;
+    }
+
+    return parsed;
+  }
+
   private buildDefaults(providerCode: string): ProviderExecutionPolicy {
     return {
       providerCode,
@@ -34,19 +50,23 @@ export class ProviderPolicyService {
       const manualCaptchaMode = (process.env.GOIANIA_CAPTCHA_MODE ?? "automatic").trim() === "manual_assisted";
       const manualCaptchaTimeoutMs = Number(process.env.MANUAL_CAPTCHA_TIMEOUT_MS ?? "180000");
       const automaticGoianiaExecutionTimeoutMs = Number(process.env.GOIANIA_PROVIDER_TIMEOUT_MS ?? "300000");
-      const providerWindowWaitTimeoutMs = Number(process.env.GOIANIA_PROVIDER_WINDOW_WAIT_TIMEOUT_MS ?? "600000");
+      const providerWindowAcquireTimeoutMs = Number(process.env.GOIANIA_PROVIDER_WINDOW_ACQUIRE_TIMEOUT_MS ?? "5000");
       const providerCooldownMs = Number(process.env.GOIANIA_PROVIDER_COOLDOWN_MS ?? String(DEFAULT_GOIANIA_COOLDOWN_MS));
+      const configuredRetryLimit = this.readPositiveIntegerEnv("GOIANIA_PROVIDER_RETRY_LIMIT");
       const goianiaExecutionTimeoutMs =
         manualCaptchaMode && Number.isFinite(manualCaptchaTimeoutMs) && manualCaptchaTimeoutMs > 0
           ? manualCaptchaTimeoutMs + 120_000
-          : Number.isFinite(automaticGoianiaExecutionTimeoutMs) && automaticGoianiaExecutionTimeoutMs > 0
-            ? automaticGoianiaExecutionTimeoutMs
-            : 300_000;
+          : Math.max(
+              ProviderPolicyService.GOIANIA_MIN_AUTOMATIC_TIMEOUT_MS,
+              Number.isFinite(automaticGoianiaExecutionTimeoutMs) && automaticGoianiaExecutionTimeoutMs > 0
+                ? automaticGoianiaExecutionTimeoutMs
+                : ProviderPolicyService.GOIANIA_MIN_AUTOMATIC_TIMEOUT_MS
+            );
       const goianiaTimeoutMs =
         goianiaExecutionTimeoutMs +
-        (Number.isFinite(providerWindowWaitTimeoutMs) && providerWindowWaitTimeoutMs > 0
-          ? providerWindowWaitTimeoutMs
-          : 600_000) +
+        (Number.isFinite(providerWindowAcquireTimeoutMs) && providerWindowAcquireTimeoutMs > 0
+          ? providerWindowAcquireTimeoutMs
+          : 5_000) +
         (Number.isFinite(providerCooldownMs) && providerCooldownMs >= 0
           ? providerCooldownMs
           : DEFAULT_GOIANIA_COOLDOWN_MS);
@@ -54,7 +74,7 @@ export class ProviderPolicyService {
       return {
         ...defaults,
         providerCode,
-        retryLimit: 2,
+        retryLimit: configuredRetryLimit ?? 2,
         retryBackoffMs: 1000,
         timeoutMs: goianiaTimeoutMs,
         staleLockTimeoutMs: 60000,
@@ -82,12 +102,14 @@ export class ProviderPolicyService {
     }
 
     if (providerCode === "aparecida") {
+      const configuredTimeoutMs = Number(process.env.APARECIDA_PROVIDER_TIMEOUT_MS ?? "240000");
+      const configuredRetryLimit = this.readPositiveIntegerEnv("APARECIDA_PROVIDER_RETRY_LIMIT");
       return {
         ...defaults,
         providerCode,
-        retryLimit: 2,
+        retryLimit: configuredRetryLimit ?? 2,
         retryBackoffMs: 3000,
-        timeoutMs: 60000,
+        timeoutMs: Number.isFinite(configuredTimeoutMs) && configuredTimeoutMs > 0 ? configuredTimeoutMs : 240000,
         staleLockTimeoutMs: 120000,
         staleAfterMs: 120000,
         retryableErrors: [

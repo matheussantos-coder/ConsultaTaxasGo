@@ -56,10 +56,7 @@ export class AparecidaGuideService {
 
       this.attachNetworkCapture(context, capture);
 
-      await page.goto(this.endpoints.CONSULTATION_URL, {
-        waitUntil: "domcontentloaded",
-        timeout: this.timeoutMs
-      });
+      await this.gotoWithRetry(page, this.endpoints.CONSULTATION_URL, capture);
       await page.waitForTimeout(8000);
       await this.captureScreenshot(page, storagePaths.screenshotsDir, "01-landing.png");
 
@@ -80,6 +77,7 @@ export class AparecidaGuideService {
         capture.jasperHtml = await finalPage.content().catch(() => capture.jasperHtml);
       }
       await this.tryFetchRealPdfFromViewer(context, capture);
+      await this.tryRenderPdfFallback(context, finalPage ?? page, capture);
       await page.waitForTimeout(12000);
 
       await this.captureScreenshot(page, storagePaths.screenshotsDir, "05-after-print-attempt.png");
@@ -175,47 +173,56 @@ export class AparecidaGuideService {
 
   private attachNetworkCapture(context: BrowserContext, capture: AparecidaGuideArtifactCapture) {
     context.on("response", async (response: Response) => {
-      const url = response.url();
+      try {
+        const url = response.url();
 
-      if (url.includes("/imprimirDuamInformandoData")) {
-        capture.imprimirDuamCaptured = true;
-        try {
-          capture.duamResponse = await response.json();
-        } catch {
-          capture.duamResponse = undefined;
+        if (url.includes("/imprimirDuamInformandoData")) {
+          capture.imprimirDuamCaptured = true;
+          try {
+            capture.duamResponse = await response.json();
+          } catch {
+            capture.duamResponse = undefined;
+          }
         }
-      }
 
-      if (url.includes("/iniciarImpressaoDeRelatorio")) {
-        capture.iniciarImpressaoCaptured = true;
-      }
+        if (url.includes("/iniciarImpressaoDeRelatorio")) {
+          capture.iniciarImpressaoCaptured = true;
+        }
 
-      if (!url.includes("/jasperservlet")) {
+        if (!url.includes("/jasperservlet")) {
+          return;
+        }
+
+        capture.jasperservletCaptured = true;
+        capture.jasperStatus = response.status();
+        capture.jasperUrl = url;
+        capture.pdfContentType = response.headers()["content-type"] || "";
+
+        const rawBody = await response.body().catch(() => null);
+        if (!rawBody?.byteLength) {
+          return;
+        }
+
+        const body = Buffer.from(rawBody);
+        const viewerHtml = this.guideMapper.decodeBufferAsHtml(body);
+        if (this.guideMapper.isPdfBuffer(body)) {
+          capture.pdfBuffer = body;
+          capture.pdfSourceUrl = url;
+          return;
+        }
+
+        if (viewerHtml) {
+          capture.jasperHtml = viewerHtml;
+          capture.jasperUrl = this.guideMapper.extractJasperUrl(viewerHtml) ?? capture.jasperUrl;
+          return;
+        }
+
+        if (capture.pdfContentType?.includes("application/pdf")) {
+          capture.pdfBuffer = body;
+          capture.pdfSourceUrl = url;
+        }
+      } catch {
         return;
-      }
-
-      capture.jasperservletCaptured = true;
-      capture.jasperStatus = response.status();
-      capture.jasperUrl = url;
-      capture.pdfContentType = response.headers()["content-type"] || "";
-
-      const body = Buffer.from(await response.body());
-      const viewerHtml = this.guideMapper.decodeBufferAsHtml(body);
-      if (this.guideMapper.isPdfBuffer(body)) {
-        capture.pdfBuffer = body;
-        capture.pdfSourceUrl = url;
-        return;
-      }
-
-      if (viewerHtml) {
-        capture.jasperHtml = viewerHtml;
-        capture.jasperUrl = this.guideMapper.extractJasperUrl(viewerHtml) ?? capture.jasperUrl;
-        return;
-      }
-
-      if (capture.pdfContentType?.includes("application/pdf")) {
-        capture.pdfBuffer = body;
-        capture.pdfSourceUrl = url;
       }
     });
   }
@@ -235,22 +242,18 @@ export class AparecidaGuideService {
       return;
     }
 
-    const cookies = await context.cookies(originalUrl).catch(() => []);
-    const cookieHeader = cookies.map((item) => `${item.name}=${item.value}`).join("; ");
-    const response = await fetch(originalUrl, {
-      headers: cookieHeader ? { cookie: cookieHeader } : undefined
-    }).catch(() => null);
-
-    if (!response?.ok) {
+    const response = await this.fetchViewerArtifactWithRetry(context, originalUrl, capture);
+    if (!response) {
       return;
     }
 
-    const contentType = response.headers.get("content-type") || "";
-    const body = Buffer.from(await response.arrayBuffer());
+    const body = Buffer.from(await response.body());
+    const contentType = response.headers()["content-type"] || "";
     if (this.guideMapper.isPdfBuffer(body)) {
       capture.pdfBuffer = body;
       capture.pdfSourceUrl = originalUrl;
       capture.pdfContentType = contentType;
+      capture.fetchError = null;
       return;
     }
 
@@ -260,6 +263,46 @@ export class AparecidaGuideService {
       capture.jasperUrl = this.guideMapper.extractJasperUrl(viewerHtml) ?? originalUrl;
       capture.pdfBuffer = undefined;
       capture.pdfContentType = contentType;
+      capture.fetchError = null;
+    }
+  }
+
+  private async tryRenderPdfFallback(
+    context: BrowserContext,
+    page: Page,
+    capture: AparecidaGuideArtifactCapture
+  ) {
+    const normalizedCapture = this.guideMapper.normalizeCaptureArtifacts(capture);
+    if (normalizedCapture.pdfBuffer && this.guideMapper.isPdfBuffer(normalizedCapture.pdfBuffer)) {
+      capture.pdfBuffer = normalizedCapture.pdfBuffer;
+      return;
+    }
+
+    const direct = await this.tryRenderPdf(page);
+    if (direct) {
+      capture.pdfBuffer = direct;
+      capture.pdfSourceUrl = capture.pdfSourceUrl ?? page.url();
+      capture.pdfContentType = "application/pdf";
+      return;
+    }
+
+    if (!normalizedCapture.jasperHtml?.trim()) {
+      return;
+    }
+
+    const offlinePage = await context.newPage();
+    try {
+      await offlinePage.setContent(normalizedCapture.jasperHtml, {
+        waitUntil: "domcontentloaded"
+      });
+      const offlinePdf = await this.tryRenderPdf(offlinePage);
+      if (offlinePdf) {
+        capture.pdfBuffer = offlinePdf;
+        capture.pdfSourceUrl = capture.pdfSourceUrl ?? (capture.jasperUrl ?? page.url());
+        capture.pdfContentType = "application/pdf";
+      }
+    } finally {
+      await offlinePage.close().catch(() => undefined);
     }
   }
 
@@ -477,8 +520,83 @@ export class AparecidaGuideService {
     await mkdir(screenshotsDir, { recursive: true });
   }
 
+  private async tryRenderPdf(page: Page) {
+    try {
+      const rendered = await page.pdf({
+        format: "A4",
+        printBackground: true
+      });
+      return this.guideMapper.isPdfBuffer(Buffer.from(rendered)) ? Buffer.from(rendered) : null;
+    } catch {
+      return null;
+    }
+  }
+
   private resolveHeadlessDefault() {
     return String(process.env.APARECIDA_GUIDE_HEADLESS ?? "true").trim().toLowerCase() !== "false";
+  }
+
+  private async gotoWithRetry(page: Page, url: string, capture: AparecidaGuideArtifactCapture) {
+    const attempts = Math.max(1, Number(process.env.APARECIDA_GUIDE_NAVIGATION_RETRIES ?? "2"));
+    let lastError: unknown;
+
+    for (let attempt = 1; attempt <= attempts; attempt += 1) {
+      try {
+        await page.goto(url, {
+          waitUntil: "domcontentloaded",
+          timeout: this.timeoutMs
+        });
+        capture.navigationError = null;
+        return;
+      } catch (error) {
+        lastError = error;
+        capture.navigationError = error instanceof Error ? error.message : String(error);
+        if (attempt < attempts) {
+          await page.waitForTimeout(1500 * attempt).catch(() => undefined);
+        }
+      }
+    }
+
+    throw lastError;
+  }
+
+  private async fetchViewerArtifactWithRetry(
+    context: BrowserContext,
+    originalUrl: string,
+    capture: AparecidaGuideArtifactCapture
+  ) {
+    const attempts = Math.max(1, Number(process.env.APARECIDA_GUIDE_FETCH_RETRIES ?? "2"));
+    const cookies = await context.cookies(originalUrl).catch(() => []);
+    const cookieHeader = cookies.map((item) => `${item.name}=${item.value}`).join("; ");
+    let lastError: string | null = null;
+
+    for (let attempt = 1; attempt <= attempts; attempt += 1) {
+      try {
+        const response = await context.request.get(originalUrl, {
+          timeout: this.timeoutMs,
+          failOnStatusCode: false,
+          headers: {
+            ...(cookieHeader ? { cookie: cookieHeader } : {}),
+            accept: "application/pdf,text/html,application/xhtml+xml,*/*",
+            referer: this.endpoints.CONSULTATION_URL
+          }
+        });
+        if (!response.ok()) {
+          lastError = `jasperservlet failed with HTTP ${response.status()}`;
+          continue;
+        }
+        capture.fetchError = null;
+        return response;
+      } catch (error) {
+        lastError = error instanceof Error ? error.message : String(error);
+        if (attempt < attempts) {
+          await new Promise((resolve) => setTimeout(resolve, 1000 * attempt));
+        }
+      }
+    }
+
+    capture.fetchError = lastError;
+    return null;
   }
 
   private formatIsoDateToBr(isoDate: string) {

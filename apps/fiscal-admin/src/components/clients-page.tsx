@@ -4,7 +4,7 @@ import Link from "next/link";
 import { FormEvent, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { apiBaseUrl } from "../lib/api";
-import { useAuthStore } from "../stores/auth-store";
+import { isUsableAdminToken, useAuthStore } from "../stores/auth-store";
 
 interface ClientListItem {
   id: string;
@@ -19,6 +19,7 @@ interface ClientListItem {
 
 export function ClientsPage() {
   const token = useAuthStore((state) => state.token);
+  const hydrated = useAuthStore((state) => state.hydrated);
   const [name, setName] = useState("");
   const [document, setDocument] = useState("");
   const [documentType, setDocumentType] = useState("CNPJ");
@@ -40,7 +41,7 @@ export function ClientsPage() {
 
       return response.json() as Promise<ClientListItem[]>;
     },
-    enabled: Boolean(token)
+    enabled: hydrated && isUsableAdminToken(token)
   });
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
@@ -80,32 +81,32 @@ export function ClientsPage() {
   return (
     <section className="space-y-6">
       <header className="space-y-2">
-        <p className="text-sm uppercase tracking-[0.3em] text-moss">Clientes</p>
-        <h2 className="text-3xl font-semibold">Cadastro operacional para dispatches</h2>
+        <p className="ui-kicker">Clientes</p>
+        <h2 className="text-3xl font-semibold tracking-[-0.04em]">Cadastro operacional para dispatches</h2>
         <p className="max-w-3xl text-sm text-ink/70">
           Esta tela cria a base do Email Engine: cliente, documento e posterior vinculo municipal.
         </p>
       </header>
 
-      <form onSubmit={handleSubmit} className="grid gap-4 rounded-[2rem] border border-ink/10 bg-white p-6 shadow-sm md:grid-cols-3">
+      <form onSubmit={handleSubmit} className="ui-panel grid gap-4 p-6 md:grid-cols-3">
         <input
           value={name}
           onChange={(event) => setName(event.target.value)}
-          className="rounded-2xl border border-ink/15 bg-shell px-4 py-3"
+          className="ui-input"
           placeholder="Nome do cliente"
           required
         />
         <input
           value={document}
           onChange={(event) => setDocument(event.target.value)}
-          className="rounded-2xl border border-ink/15 bg-shell px-4 py-3"
+          className="ui-input"
           placeholder="CPF ou CNPJ"
           required
         />
         <select
           value={documentType}
           onChange={(event) => setDocumentType(event.target.value)}
-          className="rounded-2xl border border-ink/15 bg-shell px-4 py-3"
+          className="ui-input"
         >
           <option value="CNPJ">CNPJ</option>
           <option value="CPF">CPF</option>
@@ -114,7 +115,7 @@ export function ClientsPage() {
         <button
           type="submit"
           disabled={submitting}
-          className="rounded-2xl bg-ink px-5 py-3 text-sm font-medium text-white transition hover:bg-ember disabled:opacity-70 md:col-span-3"
+          className="ui-button-primary disabled:opacity-70 md:col-span-3"
         >
           {submitting ? "Salvando cliente..." : "Criar cliente"}
         </button>
@@ -125,14 +126,14 @@ export function ClientsPage() {
           <Link
             key={client.id}
             href={`/clientes/${client.id}`}
-            className="block rounded-[2rem] border border-ink/10 bg-white p-6 shadow-sm transition hover:border-ember/40"
+            className="ui-panel block p-6 transition hover:border-ember/40"
           >
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <p className="text-lg font-semibold">{client.name}</p>
                 <p className="text-sm text-ink/70">{client.documentType} {client.document}</p>
               </div>
-              <span className="rounded-full bg-shell px-3 py-1 text-xs text-ink/60">{client.status}</span>
+              <span className="ui-badge">{client.status}</span>
             </div>
             <div className="mt-4 grid gap-2 text-sm text-ink/70 md:grid-cols-3">
               <p>Contato principal: {client.contacts.find((contact) => contact.isPrimary)?.email ?? "-"}</p>
@@ -142,7 +143,7 @@ export function ClientsPage() {
           </Link>
         ))}
         {!query.isLoading && !query.data?.length ? (
-          <div className="rounded-[2rem] border border-dashed border-ink/15 bg-white/60 p-6 text-sm text-ink/60">
+          <div className="ui-empty">
             Nenhum cliente cadastrado ainda.
           </div>
         ) : null}

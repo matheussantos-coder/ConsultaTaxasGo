@@ -92,6 +92,7 @@ enum EmailEventType {
   PROVIDER_REQUESTED
   PROVIDER_ACCEPTED
   STATUS_POLLED
+  MANUAL_INBOX_CONFIRMED
   DELIVERED
   BOUNCED
   OPENED
@@ -293,6 +294,7 @@ model Tenant {
   clients     Client[]
   emailDispatches EmailDispatch[]
   clientProviderAccounts ClientProviderAccount[]
+  emailTemplates EmailTemplate[]
 }
 
 model Workspace {
@@ -309,6 +311,7 @@ model Workspace {
   clients        Client[]
   emailDispatches EmailDispatch[]
   clientProviderAccounts ClientProviderAccount[]
+  emailTemplates EmailTemplate[]
 
   @@unique([tenantId, slug])
 }
@@ -508,6 +511,11 @@ model Client {
   document      String
   documentType  ClientDocumentType
   status        ClientStatus       @default(ACTIVE)
+  source        String?
+  importSource  String?
+  isTest        Boolean            @default(false)
+  processingBlocked Boolean        @default(false)
+  processingBlockedReason String?
   metadata      Json?
   createdAt     DateTime           @default(now())
   updatedAt     DateTime           @updatedAt
@@ -519,6 +527,7 @@ model Client {
   emailDispatches EmailDispatch[]
 
   @@index([tenantId, workspaceId])
+  @@index([tenantId, workspaceId, isTest, processingBlocked, status])
   @@unique([tenantId, workspaceId, document, documentType])
 }
 
@@ -614,6 +623,28 @@ model EmailDispatch {
   @@index([consultationId])
   @@index([providerMessageId])
   @@index([correlationId])
+}
+
+model EmailTemplate {
+  id          String   @id @default(uuid())
+  tenantId    String
+  workspaceId String
+  key         String
+  name        String
+  subject     String
+  greeting    String?
+  body        String
+  signature   String?
+  variables   Json?
+  isActive    Boolean  @default(true)
+  metadata    Json?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  tenant      Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, workspaceId, key])
+  @@index([tenantId, workspaceId, isActive])
 }
 
 model EmailAttachment {

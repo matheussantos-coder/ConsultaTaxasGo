@@ -86,6 +86,8 @@ export interface AparecidaGuideArtifactCapture {
   pdfBuffer?: Buffer;
   pdfSourceUrl?: string;
   pdfContentType?: string | null;
+  fetchError?: string | null;
+  navigationError?: string | null;
   popupOpened?: boolean;
   printButtonClicked?: boolean;
   imprimirDuamCaptured?: boolean;
