@@ -52,14 +52,15 @@ export class WorkerHealthServerService implements OnModuleInit, OnModuleDestroy 
   }
 
   private async getStatus() {
-    const [heartbeat, queueCounts, dlqCounts] = await Promise.all([
+    const [heartbeat, queueCounts, dlqCounts, dailyBatchCounts] = await Promise.all([
       this.prisma.workerHeartbeat.findUnique({
         where: {
           workerId: this.workerIdentity.workerId
         }
       }),
       this.queueService.getQueue().getJobCounts("waiting", "active", "delayed", "completed", "failed"),
-      this.queueService.getDlq().getJobCounts("waiting", "active", "delayed", "completed", "failed")
+      this.queueService.getDlq().getJobCounts("waiting", "active", "delayed", "completed", "failed"),
+      this.queueService.getDailyBatchQueue().getJobCounts("waiting", "active", "delayed", "completed", "failed")
     ]);
     const now = Date.now();
     const heartbeatAgeMs = heartbeat ? now - heartbeat.lastSeenAt.getTime() : null;
@@ -77,7 +78,8 @@ export class WorkerHealthServerService implements OnModuleInit, OnModuleDestroy 
       },
       queues: {
         consultation: queueCounts,
-        dlq: dlqCounts
+        dlq: dlqCounts,
+        dailyBatch: dailyBatchCounts
       },
       runtime: this.processor.getRuntimeStatus()
     };

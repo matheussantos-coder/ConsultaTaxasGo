@@ -25,6 +25,7 @@ import { DistributedLockService } from "../locking/distributed-lock.service";
 import { ExecutionTimeoutManagerService } from "./execution-timeout-manager.service";
 import { WorkerIdentityService } from "../worker-identity.service";
 import { ProviderExecutionPolicy } from "@fiscal/shared";
+import { DailyBatchProcessorService } from "../daily-batch/daily-batch-processor.service";
 
 @Injectable()
 export class ConsultationExecutionService {
@@ -41,7 +42,8 @@ export class ConsultationExecutionService {
     private readonly providerErrorClassifier: ProviderErrorClassifierService,
     private readonly distributedLockService: DistributedLockService,
     private readonly timeoutManager: ExecutionTimeoutManagerService,
-    private readonly workerIdentity: WorkerIdentityService
+    private readonly workerIdentity: WorkerIdentityService,
+    private readonly dailyBatchProcessorService: DailyBatchProcessorService
   ) {}
 
   async execute(consultationId: string) {
@@ -115,6 +117,8 @@ export class ConsultationExecutionService {
         providerCode: consultation.provider.code
       }
     });
+
+    await this.dailyBatchProcessorService.markConsultationProcessing(consultation.id);
 
     await this.executionEvents.create({
       consultationId: consultation.id,
@@ -282,6 +286,11 @@ export class ConsultationExecutionService {
           durationMs: Date.now() - executionStartedAt
         }
       });
+
+      await this.dailyBatchProcessorService.markConsultationTerminal({
+        consultationId: consultation.id,
+        status: result.partial ? ConsultationStatus.PARTIAL_SUCCESS : ConsultationStatus.SUCCESS
+      });
     } catch (error) {
       await this.handleFailure(consultation, error, providerPolicy, executionStartedAt);
     } finally {
@@ -440,6 +449,13 @@ export class ConsultationExecutionService {
         providerCode: consultation.provider?.code ?? "unknown",
         durationMs: Date.now() - executionStartedAt
       }
+    });
+
+    await this.dailyBatchProcessorService.markConsultationTerminal({
+      consultationId: consultation.id,
+      status: finalStatus,
+      errorCode: classification.category,
+      errorMessage: classification.reason
     });
 
     await this.queueService.moveToDlq({

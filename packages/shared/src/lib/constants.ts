@@ -1,5 +1,6 @@
 export const CONSULTATION_QUEUE = "consultations";
 export const CONSULTATION_DLQ_QUEUE = "consultations-dlq";
+export const DAILY_BATCH_QUEUE = "daily-batch";
 export const CONSULTATION_REALTIME_CHANNEL = "consultations.realtime";
 export const CONSULTATION_REALTIME_HEARTBEAT_MS = 15000;
 export const CORRELATION_ID_HEADER = "x-correlation-id";
@@ -68,6 +69,32 @@ export const CLIENT_PROVIDER_ACCOUNT_STATUSES = {
   INACTIVE: "INACTIVE"
 } as const;
 
+export const DAILY_BATCH_PROVIDER_ORDER = ["aparecida", "goiania"] as const;
+
+export const DAILY_BATCH_PROVIDER_CITIES = {
+  aparecida: "Aparecida de Goiânia",
+  goiania: "Goiânia"
+} as const;
+
+export const DAILY_BATCH_RUN_STATUSES = {
+  SCHEDULED: "SCHEDULED",
+  RUNNING: "RUNNING",
+  COMPLETED: "COMPLETED",
+  COMPLETED_WITH_ERRORS: "COMPLETED_WITH_ERRORS",
+  FAILED: "FAILED"
+} as const;
+
+export const DAILY_BATCH_ITEM_STATUSES = {
+  PENDING: "PENDING",
+  QUEUED: "QUEUED",
+  PROCESSING: "PROCESSING",
+  SUCCESS: "SUCCESS",
+  FAILED: "FAILED",
+  SKIPPED: "SKIPPED",
+  TIMEOUT: "TIMEOUT",
+  MANUAL_REVIEW_REQUIRED: "MANUAL_REVIEW_REQUIRED"
+} as const;
+
 export const EMAIL_DISPATCH_STATUSES = {
   PENDING: "PENDING",
   READY: "READY",
@@ -132,6 +159,11 @@ export type ClientContactRoleValue =
   (typeof CLIENT_CONTACT_ROLES)[keyof typeof CLIENT_CONTACT_ROLES];
 export type ClientProviderAccountStatusValue =
   (typeof CLIENT_PROVIDER_ACCOUNT_STATUSES)[keyof typeof CLIENT_PROVIDER_ACCOUNT_STATUSES];
+export type DailyBatchProviderCode = (typeof DAILY_BATCH_PROVIDER_ORDER)[number];
+export type DailyBatchRunStatusValue =
+  (typeof DAILY_BATCH_RUN_STATUSES)[keyof typeof DAILY_BATCH_RUN_STATUSES];
+export type DailyBatchItemStatusValue =
+  (typeof DAILY_BATCH_ITEM_STATUSES)[keyof typeof DAILY_BATCH_ITEM_STATUSES];
 export type EmailDispatchStatusValue =
   (typeof EMAIL_DISPATCH_STATUSES)[keyof typeof EMAIL_DISPATCH_STATUSES];
 export type EmailChannelValue = (typeof EMAIL_CHANNELS)[keyof typeof EMAIL_CHANNELS];

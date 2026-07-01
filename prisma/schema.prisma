@@ -47,6 +47,25 @@ enum ClientProviderAccountStatus {
   INACTIVE
 }
 
+enum DailyBatchRunStatus {
+  SCHEDULED
+  RUNNING
+  COMPLETED
+  COMPLETED_WITH_ERRORS
+  FAILED
+}
+
+enum DailyBatchItemStatus {
+  PENDING
+  QUEUED
+  PROCESSING
+  SUCCESS
+  FAILED
+  SKIPPED
+  TIMEOUT
+  MANUAL_REVIEW_REQUIRED
+}
+
 enum EmailDispatchStatus {
   PENDING
   READY
@@ -293,6 +312,8 @@ model Tenant {
   clients     Client[]
   emailDispatches EmailDispatch[]
   clientProviderAccounts ClientProviderAccount[]
+  dailyBatchRuns DailyBatchRun[]
+  dailyBatchItems DailyBatchItem[]
 }
 
 model Workspace {
@@ -309,6 +330,8 @@ model Workspace {
   clients        Client[]
   emailDispatches EmailDispatch[]
   clientProviderAccounts ClientProviderAccount[]
+  dailyBatchRuns DailyBatchRun[]
+  dailyBatchItems DailyBatchItem[]
 
   @@unique([tenantId, slug])
 }
@@ -325,6 +348,7 @@ model Provider {
   consultations  Consultation[]
   clientProviderAccounts ClientProviderAccount[]
   emailDispatches EmailDispatch[]
+  dailyBatchItems DailyBatchItem[]
 }
 
 model ProviderSession {
@@ -399,6 +423,7 @@ model Consultation {
   normalizedDebts NormalizedDebt[]
   executionEvents ExecutionEvent[]
   evidences       ConsultationEvidence[]
+  dailyBatchItems DailyBatchItem[]
   networkTraces   NetworkTrace[]
   portalMappings  PortalMapping[]
   replayAttempts  ReplayAttempt[]
@@ -517,6 +542,7 @@ model Client {
   contacts      ClientContact[]
   providerAccounts ClientProviderAccount[]
   emailDispatches EmailDispatch[]
+  dailyBatchItems DailyBatchItem[]
 
   @@index([tenantId, workspaceId])
   @@unique([tenantId, workspaceId, document, documentType])
@@ -560,10 +586,76 @@ model ClientProviderAccount {
   provider             Provider                    @relation(fields: [providerId], references: [id], onDelete: Cascade)
   taxpayer             Taxpayer?                   @relation(fields: [taxpayerId], references: [id], onDelete: SetNull)
   emailDispatches      EmailDispatch[]
+  dailyBatchItems      DailyBatchItem[]
 
   @@index([clientId, providerId])
   @@index([tenantId, workspaceId])
   @@unique([tenantId, workspaceId, providerId, municipalRegistration])
+}
+
+model DailyBatchRun {
+  id                String              @id @default(uuid())
+  tenantId          String
+  workspaceId       String
+  scheduledFor      DateTime
+  startedAt         DateTime?
+  finishedAt        DateTime?
+  status            DailyBatchRunStatus @default(SCHEDULED)
+  provider          String
+  city              String
+  totalItems        Int                 @default(0)
+  successCount      Int                 @default(0)
+  failedCount       Int                 @default(0)
+  timeoutCount      Int                 @default(0)
+  manualReviewCount Int                 @default(0)
+  skippedCount      Int                 @default(0)
+  pendingCount      Int                 @default(0)
+  errorSummary      Json?
+  metadata          Json?
+  createdAt         DateTime            @default(now())
+  updatedAt         DateTime            @updatedAt
+  tenant            Tenant              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  workspace         Workspace           @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  items             DailyBatchItem[]
+
+  @@index([tenantId, workspaceId, status])
+  @@index([scheduledFor])
+  @@unique([tenantId, workspaceId, scheduledFor])
+}
+
+model DailyBatchItem {
+  id                      String                 @id @default(uuid())
+  batchId                 String
+  tenantId                String
+  workspaceId             String
+  clientId                String
+  providerId              String
+  clientProviderAccountId String?
+  consultationId          String?
+  provider                String
+  city                    String?
+  status                  DailyBatchItemStatus   @default(PENDING)
+  errorCode               String?
+  errorMessage            String?
+  attempts                Int                    @default(0)
+  startedAt               DateTime?
+  finishedAt              DateTime?
+  manualReviewRequired    Boolean                @default(false)
+  metadata                Json?
+  createdAt               DateTime               @default(now())
+  updatedAt               DateTime               @updatedAt
+  batch                   DailyBatchRun          @relation(fields: [batchId], references: [id], onDelete: Cascade)
+  tenant                  Tenant                 @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  workspace               Workspace              @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  client                  Client                 @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  providerRecord          Provider               @relation(fields: [providerId], references: [id], onDelete: Cascade)
+  clientProviderAccount   ClientProviderAccount? @relation(fields: [clientProviderAccountId], references: [id], onDelete: SetNull)
+  consultation            Consultation?          @relation(fields: [consultationId], references: [id], onDelete: SetNull)
+
+  @@index([batchId, status])
+  @@index([tenantId, workspaceId, status])
+  @@index([consultationId])
+  @@unique([batchId, clientId, provider])
 }
 
 model EmailDispatch {

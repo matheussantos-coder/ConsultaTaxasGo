@@ -5,6 +5,8 @@ import IORedis from "ioredis";
 import {
   CONSULTATION_DLQ_QUEUE,
   CONSULTATION_QUEUE,
+  DAILY_BATCH_QUEUE,
+  DailyBatchJobPayload,
   ConsultationJobPayload
 } from "@fiscal/shared";
 
@@ -41,6 +43,14 @@ export class ConsultationQueueService implements OnModuleDestroy {
       removeOnFail: 1000
     }
   });
+  private readonly dailyBatchQueue = new Queue(DAILY_BATCH_QUEUE, {
+    connection: this.connection,
+    defaultJobOptions: {
+      attempts: 1,
+      removeOnComplete: 100,
+      removeOnFail: 1000
+    }
+  });
 
   async enqueueConsultation(payload: ConsultationJobPayload, delayMs = 0) {
     const dedupeKey = [
@@ -69,6 +79,25 @@ export class ConsultationQueueService implements OnModuleDestroy {
     });
   }
 
+  async enqueueDailyBatch(payload: DailyBatchJobPayload) {
+    const jobId = [
+      "daily-batch",
+      payload.trigger,
+      payload.tenantId,
+      payload.workspaceId,
+      payload.batchId ?? "new",
+      payload.itemId ?? "all",
+      payload.scheduledFor
+    ].join("__");
+
+    return this.dailyBatchQueue.add("daily-batch.execute", payload, {
+      jobId,
+      deduplication: {
+        id: jobId
+      }
+    });
+  }
+
   getDlq() {
     return this.dlq;
   }
@@ -77,9 +106,14 @@ export class ConsultationQueueService implements OnModuleDestroy {
     return this.queue;
   }
 
+  getDailyBatchQueue() {
+    return this.dailyBatchQueue;
+  }
+
   async onModuleDestroy() {
     await this.queue.close();
     await this.dlq.close();
+    await this.dailyBatchQueue.close();
     await this.connection.quit();
   }
 }

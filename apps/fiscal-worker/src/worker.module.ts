@@ -4,6 +4,7 @@ import { municipalProviderBindings } from "./domains/providers/provider-bindings
 import { PrismaService } from "./services/prisma.service";
 import { ExecutionEventsService } from "./services/execution-events.service";
 import { ConsultationProcessor } from "./processors/consultation.processor";
+import { DailyBatchProcessor } from "./processors/daily-batch.processor";
 import { ProvidersRegistry } from "./services/providers.registry";
 import { ConsultationExecutionService } from "./services/execution/consultation-execution.service";
 import { DebtNormalizationService } from "./services/normalization/debt-normalization.service";
@@ -27,6 +28,9 @@ import { EvidenceCleanupService } from "./services/providers/evidence-cleanup.se
 import { ReverseEngineeringPersistenceService } from "./services/persistence/reverse-engineering-persistence.service";
 import { CaptchaSolverPersistenceService } from "./services/persistence/captcha-solver-persistence.service";
 import { WorkerHealthServerService } from "./services/worker-health-server.service";
+import { DailyBatchProcessorService } from "./services/daily-batch/daily-batch-processor.service";
+import { DailyBatchSchedulerService } from "./services/daily-batch/daily-batch-scheduler.service";
+import { DailyBatchScheduleService } from "./services/daily-batch/daily-batch-schedule.service";
 
 @Global()
 @Module({
@@ -36,7 +40,11 @@ import { WorkerHealthServerService } from "./services/worker-health-server.servi
     ExecutionEventsService,
     ProvidersRegistry,
     ConsultationProcessor,
+    DailyBatchProcessor,
     ConsultationExecutionService,
+    DailyBatchProcessorService,
+    DailyBatchSchedulerService,
+    DailyBatchScheduleService,
     ConsultationQueueService,
     DebtNormalizationService,
     RawPayloadPersistenceService,

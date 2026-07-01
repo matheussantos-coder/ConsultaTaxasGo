@@ -89,6 +89,9 @@ services:
       REDIS_HOST: ${REDIS_HOST:-redis}
       SERVICE_NAME_WORKER: ${SERVICE_NAME_WORKER:-fiscal-worker}
       WORKER_HEALTH_PORT: ${WORKER_HEALTH_PORT:-3002}
+      DAILY_BATCH_ENABLED: ${DAILY_BATCH_ENABLED:-false}
+      DAILY_BATCH_CRON: ${DAILY_BATCH_CRON:-0 9 * * *}
+      DAILY_BATCH_TIMEZONE: ${DAILY_BATCH_TIMEZONE:-America/Sao_Paulo}
       EVIDENCE_STORAGE_ROOT: /app/storage/evidences
       REVERSE_ENGINEERING_STORAGE_ROOT: /app/storage
       NOPECHA_EXTENSION_PATH: ${NOPECHA_EXTENSION_CONTAINER_PATH:-/app/storage/browser-extensions/nopecha}

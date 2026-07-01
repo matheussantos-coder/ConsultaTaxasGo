@@ -8,7 +8,7 @@ Resultado final: **PARTIALLY_READY**
 
 Os bloqueadores críticos da auditoria anterior foram endereçados com correções mínimas e compatíveis. O sistema deixa de depender de esperas genéricas do Playwright no caminho crítico de Goiânia, passa a registrar respostas relevantes por etapa, recicla o browser compartilhado por limiar operacional, expõe healthcheck real do worker, substitui páginas operacionais placeholder por leituras reais e corrige o seed para execução idempotente dentro e fora do Docker.
 
-O status sobe de `NOT_READY` para `PARTIALLY_READY` porque os principais riscos de runtime agora têm mitigação e testes herméticos reproduzíveis. A aprovação plena ainda depende de nova janela controlada contra o portal real de Goiânia para confirmar emissão/PDF real com cliente autorizado, pois não foram alteradas regras tributárias nem dados reais de clientes.
+O status sobe de `NOT_READY` para `PARTIALLY_READY` porque os principais riscos de runtime agora têm mitigação e testes herméticos reproduzíveis. A aprovação plena ainda depende de nova janela controlada contra o portal real de Goiânia para confirmar emissão/PDF real com cliente autorizado, pois não foram alteradas regras tributárias nem dados reais de clientes. Em 2026-07-01 também foi implementado o scheduler operacional diário às 09:00 America/Sao_Paulo, com execução Aparecida -> Goiânia, revisão manual e reprocessamento.
 
 ## Problemas corrigidos nesta etapa
 
@@ -84,9 +84,21 @@ O status sobe de `NOT_READY` para `PARTIALLY_READY` porque os principais riscos 
 - Correção aplicada: seed reescrito com Prisma Client idempotente; carrega `.env` quando disponível, normaliza `postgres` para host local quando executado fora do Docker e usa fallback local do compose quando `DATABASE_URL` não está exportado.
 - Resultado: Tenant, Workspace, providers Goiânia/Aparecida e taxpayer mínimo são criados/atualizados sem exclusão de dados existentes, dentro ou fora do Docker.
 
+### AUD-022 — ausência de scheduler diário operacional
+
+- Severidade: alta.
+- Impacto: clientes marcados para consulta diária dependiam de ação manual; falhas individuais poderiam ficar sem visibilidade operacional.
+- Causa raiz: não havia cron/lote persistido para orquestrar consultas recorrentes.
+- Correção aplicada: criados `DailyBatchRun` e `DailyBatchItem`, fila `daily-batch`, scheduler no worker configurável por `DAILY_BATCH_ENABLED`, `DAILY_BATCH_CRON` e `DAILY_BATCH_TIMEZONE`, endpoints autenticados e UI operacional.
+- Resultado: o sistema cria lote diário idempotente às 09:00 America/Sao_Paulo, processa Aparecida antes de Goiânia, isola erros por cliente/provider, envia falhas para revisão manual e permite reprocessamento.
+
 ## Arquivos alterados
 
 - `.env.example`
+- `prisma/schema.prisma`
+- `prisma/migrations/202607010020_daily_batch_scheduler/migration.sql`
+- `packages/shared/src/lib/constants.ts`
+- `packages/shared/src/lib/contracts.ts`
 - `apps/fiscal-gateway-api/src/main.ts`
 - `package.json`
 - `docker-compose.yml`
@@ -97,20 +109,29 @@ O status sobe de `NOT_READY` para `PARTIALLY_READY` porque os principais riscos 
 - `apps/fiscal-admin/src/app/(protected)/observabilidade/page.tsx`
 - `apps/fiscal-admin/src/components/clients-page.tsx`
 - `apps/fiscal-admin/src/components/operations-summary.tsx`
+- `apps/fiscal-gateway-api/src/modules/operations/daily-batch-operations.service.ts`
 - `apps/fiscal-gateway-api/src/modules/app.module.ts`
 - `apps/fiscal-gateway-api/src/modules/operations/operations.controller.ts`
 - `apps/fiscal-gateway-api/src/modules/operations/operations.module.ts`
 - `apps/fiscal-gateway-api/src/modules/operations/operations.service.ts`
+- `apps/fiscal-gateway-api/src/modules/queue/queue.service.ts`
+- `apps/fiscal-worker/src/main.ts`
+- `apps/fiscal-worker/src/worker.module.ts`
 - `apps/fiscal-worker/src/processors/consultation.processor.ts`
+- `apps/fiscal-worker/src/processors/daily-batch.processor.ts`
+- `apps/fiscal-worker/src/services/daily-batch/daily-batch-processor.service.ts`
+- `apps/fiscal-worker/src/services/daily-batch/daily-batch-schedule.service.ts`
+- `apps/fiscal-worker/src/services/daily-batch/daily-batch-scheduler.service.ts`
 - `apps/fiscal-worker/src/services/execution/consultation-queue.service.ts`
 - `apps/fiscal-worker/src/services/worker-health-server.service.ts`
-- `apps/fiscal-worker/src/worker.module.ts`
 - `providers/goiania/src/browser/playwright-browser.service.ts`
 - `providers/goiania/src/goiania.provider.ts`
 - `providers/goiania/src/portaltributos/goiania-portaltributos-debt.service.ts`
 - `providers/goiania/src/portaltributos/goiania-scarr-emission.service.ts`
 - `tests/integration/minimum-seed.integration.test.cjs`
+- `tests/unit/daily-batch-scheduler.test.cjs`
 - `tests/unit/goiania-portaltributos-phase17.test.cjs`
+- `docs/daily_batch_scheduler.md`
 - `docs/production_audit_report.md`
 
 Também permanecem neste branch as correções da auditoria estrutural anterior que formam a base desta prontidão parcial.
@@ -141,6 +162,9 @@ Também permanecem neste branch as correções da auditoria estrutural anterior 
 - Teste de seed mínimo: valida Tenant, Workspace e providers `goiania`/`aparecida` ativos.
 - PDF reproduzível: validado em mock hermético, sem acionar portal real.
 - API operacional `/api/v1/operations/summary`: validada com autenticação real; retornou providers, worker saudável, consultas recentes e inscrições mascaradas.
+- Scheduler diário: testes unitários validam 09:00 America/Sao_Paulo, idempotência do lote, ordem Aparecida -> Goiânia, isolamento de erro por cliente/provider, revisão manual e reprocessamento de item.
+- Operations summary: teste de integração valida exposição de lote diário e itens em revisão manual.
+- Worker health interno passa a expor também a fila `dailyBatch`.
 
 ## Deploy reproduzível na VPS
 
@@ -149,6 +173,9 @@ Configurar no `.env` da VPS, sem versionar segredos:
 ```env
 CORS_ORIGINS=http://localhost:3000,http://192.241.152.36:3000
 NEXT_PUBLIC_API_URL=http://192.241.152.36:3001
+DAILY_BATCH_ENABLED=true
+DAILY_BATCH_CRON=0 9 * * *
+DAILY_BATCH_TIMEZONE=America/Sao_Paulo
 ```
 
 Atualizar a VPS apenas por Git/Docker:
@@ -173,6 +200,7 @@ curl http://localhost:3001/ready
 - A reciclagem por RSS/jobs mitiga acúmulo de Chromium; ainda é recomendável observar RSS por várias horas em produção controlada.
 - Worker healthcheck Docker validado como saudável na imagem final.
 - Frontend operacional é leitura mínima, ainda sem drill-down completo de HAR/screenshots/traces na própria tela.
+- O scheduler diário está implementado, mas deve ser acompanhado nos primeiros dias para calibrar tempo máximo por provider e concorrência real.
 
 ## Recomendação de prontidão
 

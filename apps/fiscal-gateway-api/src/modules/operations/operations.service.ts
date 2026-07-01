@@ -12,7 +12,7 @@ export class OperationsService {
   ) {}
 
   async getSummary(tenantId: string, workspaceId: string) {
-    const [recentConsultations, providers, heartbeats, queueCounts, dlqCounts, failures] = await Promise.all([
+    const [recentConsultations, providers, heartbeats, queueCounts, dlqCounts, dailyBatchQueueCounts, failures, dailyBatches] = await Promise.all([
       this.prisma.consultation.findMany({
         where: {
           tenantId,
@@ -52,6 +52,7 @@ export class OperationsService {
       }),
       this.queueService.getQueue().getJobCounts("waiting", "active", "delayed", "completed", "failed"),
       this.queueService.getDlq().getJobCounts("waiting", "active", "delayed", "completed", "failed"),
+      this.queueService.getDailyBatchQueue().getJobCounts("waiting", "active", "delayed", "completed", "failed"),
       this.prisma.executionEvent.findMany({
         where: {
           tenantId,
@@ -66,6 +67,35 @@ export class OperationsService {
           consultation: {
             include: {
               provider: true
+            }
+          }
+        }
+      }),
+      this.prisma.dailyBatchRun.findMany({
+        where: {
+          tenantId,
+          workspaceId
+        },
+        orderBy: {
+          scheduledFor: "desc"
+        },
+        take: 5,
+        include: {
+          items: {
+            where: {
+              manualReviewRequired: true
+            },
+            orderBy: {
+              updatedAt: "desc"
+            },
+            take: 5,
+            include: {
+              client: {
+                select: {
+                  id: true,
+                  name: true
+                }
+              }
             }
           }
         }
@@ -114,8 +144,38 @@ export class OperationsService {
       },
       queues: {
         consultation: queueCounts,
-        dlq: dlqCounts
+        dlq: dlqCounts,
+        dailyBatch: dailyBatchQueueCounts
       },
+      dailyBatches: dailyBatches.map((batch) => ({
+        id: batch.id,
+        scheduledFor: batch.scheduledFor.toISOString(),
+        startedAt: batch.startedAt?.toISOString() ?? null,
+        finishedAt: batch.finishedAt?.toISOString() ?? null,
+        status: batch.status,
+        provider: batch.provider,
+        city: batch.city,
+        totalItems: batch.totalItems,
+        successCount: batch.successCount,
+        failedCount: batch.failedCount,
+        timeoutCount: batch.timeoutCount,
+        manualReviewCount: batch.manualReviewCount,
+        skippedCount: batch.skippedCount,
+        pendingCount: batch.pendingCount,
+        errorSummary: batch.errorSummary,
+        manualReviewItems: batch.items.map((item) => ({
+          id: item.id,
+          clientId: item.clientId,
+          clientName: item.client.name,
+          provider: item.provider,
+          status: item.status,
+          consultationId: item.consultationId,
+          errorCode: item.errorCode,
+          errorMessage: item.errorMessage,
+          attempts: item.attempts,
+          updatedAt: item.updatedAt.toISOString()
+        }))
+      })),
       failures: failures.map((failure) => ({
         id: failure.id,
         consultationId: failure.consultationId,

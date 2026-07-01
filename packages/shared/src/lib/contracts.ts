@@ -45,6 +45,19 @@ export interface ConsultationJobPayload {
   enqueuedAt?: string;
 }
 
+export type DailyBatchTrigger = "scheduled" | "manual" | "reprocess-item" | "reprocess-errors";
+
+export interface DailyBatchJobPayload {
+  trigger: DailyBatchTrigger;
+  tenantId: string;
+  workspaceId: string;
+  scheduledFor: string;
+  requestedBy?: string;
+  batchId?: string;
+  itemId?: string;
+  correlationId: string;
+}
+
 export interface ProviderMockDebt {
   type: string;
   year: number;
