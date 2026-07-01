@@ -9,6 +9,8 @@ COPY apps/fiscal-admin ./apps/fiscal-admin
 RUN pnpm install --frozen-lockfile --ignore-scripts
 
 FROM deps AS build
+ARG NEXT_PUBLIC_API_URL
+ENV NEXT_PUBLIC_API_URL=$NEXT_PUBLIC_API_URL
 RUN pnpm --filter @fiscal/ui build
 RUN pnpm --filter @fiscal/admin build
 

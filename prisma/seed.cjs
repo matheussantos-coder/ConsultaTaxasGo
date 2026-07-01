@@ -1,4 +1,10 @@
+const fs = require("node:fs");
+const path = require("node:path");
 const { PrismaClient, ProviderStatus, WorkspaceStatus } = require("@prisma/client");
+
+loadLocalEnvIfNeeded();
+applyLocalComposeDatabaseFallback();
+normalizeDockerDatabaseUrlForHost();
 
 const prisma = new PrismaClient();
 
@@ -124,6 +130,79 @@ function aparecidaConfiguration() {
     supportsPix: true,
     supportsPdfDownload: true
   };
+}
+
+function loadLocalEnvIfNeeded() {
+  if (process.env.DATABASE_URL) {
+    return;
+  }
+
+  const envPath = path.resolve(__dirname, "..", ".env");
+  if (!fs.existsSync(envPath)) {
+    return;
+  }
+
+  const envFile = fs.readFileSync(envPath, "utf8");
+  for (const line of envFile.split(/\r?\n/)) {
+    const trimmed = line.trim();
+    if (!trimmed || trimmed.startsWith("#") || !trimmed.includes("=")) {
+      continue;
+    }
+
+    const separatorIndex = trimmed.indexOf("=");
+    const key = trimmed.slice(0, separatorIndex).trim();
+    const value = unquoteEnvValue(trimmed.slice(separatorIndex + 1).trim());
+    if (key && process.env[key] === undefined) {
+      process.env[key] = value;
+    }
+  }
+}
+
+function unquoteEnvValue(value) {
+  if (
+    (value.startsWith('"') && value.endsWith('"')) ||
+    (value.startsWith("'") && value.endsWith("'"))
+  ) {
+    return value.slice(1, -1);
+  }
+
+  return value;
+}
+
+function applyLocalComposeDatabaseFallback() {
+  if (process.env.DATABASE_URL) {
+    return;
+  }
+
+  process.env.DATABASE_URL = buildDatabaseUrl({
+    host: process.env.POSTGRES_HOST || "localhost",
+    port: process.env.POSTGRES_PORT || "5432",
+    database: process.env.POSTGRES_DB || "fiscal_gateway",
+    user: process.env.POSTGRES_USER || "postgres",
+    password: process.env.POSTGRES_PASSWORD || "postgres"
+  });
+}
+
+function buildDatabaseUrl({ host, port, database, user, password }) {
+  return `postgresql://${encodeURIComponent(user)}:${encodeURIComponent(password)}@${host}:${port}/${encodeURIComponent(database)}`;
+}
+
+function normalizeDockerDatabaseUrlForHost() {
+  if (!process.env.DATABASE_URL || fs.existsSync("/.dockerenv")) {
+    return;
+  }
+
+  try {
+    const databaseUrl = new URL(process.env.DATABASE_URL);
+    if (databaseUrl.hostname !== "postgres") {
+      return;
+    }
+
+    databaseUrl.hostname = "127.0.0.1";
+    process.env.DATABASE_URL = databaseUrl.toString();
+  } catch {
+    return;
+  }
 }
 
 main()

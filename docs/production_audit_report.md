@@ -12,6 +12,30 @@ O status sobe de `NOT_READY` para `PARTIALLY_READY` porque os principais riscos 
 
 ## Problemas corrigidos nesta etapa
 
+### AUD-019 — divergência entre branch local, GitHub e VPS
+
+- Severidade: alta.
+- Impacto: a VPS tentou executar `git pull origin fix/goiania-runtime-readiness-20260701`, mas a branch ainda não existia no remoto; além disso, correções de CORS/build frontend existiam apenas como alterações manuais locais.
+- Causa raiz: branch de readiness criada localmente sem push correspondente e ajustes operacionais aplicados diretamente na VPS.
+- Correção aplicada: branch padronizada como `fix/goiania-runtime-readiness-20260701`; ajustes de CORS, `NEXT_PUBLIC_API_URL` no build Docker e build args do frontend foram incorporados ao código versionado.
+- Resultado: deploy da VPS passa a ser reproduzível por `git fetch/reset`, build Docker e compose, sem patch manual.
+
+### AUD-020 — CORS dependia de IP hardcoded
+
+- Severidade: média/alta.
+- Impacto: a API aceitava apenas origens fixas no código, exigindo alteração manual para cada host público.
+- Causa raiz: lista de CORS definida em `main.ts`.
+- Correção aplicada: CORS agora lê `CORS_ORIGINS` como lista separada por vírgula, valida apenas origens HTTP/HTTPS e mantém fallback seguro para `http://localhost:3000`.
+- Resultado: VPS pode usar `CORS_ORIGINS=http://localhost:3000,http://192.241.152.36:3000` via `.env`.
+
+### AUD-021 — URL pública do frontend precisava estar disponível no build
+
+- Severidade: alta.
+- Impacto: o frontend Next podia ser compilado com `NEXT_PUBLIC_API_URL` incorreto e chamar `localhost:3001` no navegador do usuário público.
+- Causa raiz: variável pública do Next não era enviada como build arg na imagem Docker.
+- Correção aplicada: `infra/docker/frontend.Dockerfile` declara `ARG NEXT_PUBLIC_API_URL` e exporta `ENV` antes do build; `docker-compose.yml` envia `build.args.NEXT_PUBLIC_API_URL`.
+- Resultado: a imagem frontend passa a embutir a URL pública definida no ambiente da VPS.
+
 ### AUD-010 — Goiânia aguardava resposta genérica e opaca
 
 - Severidade original: crítica.
@@ -57,14 +81,16 @@ O status sobe de `NOT_READY` para `PARTIALLY_READY` porque os principais riscos 
 - Severidade: média.
 - Impacto: `prisma/seed.cjs` falhava fora do container e dependia de `docker exec`.
 - Causa raiz: execução SQL via CLI Docker.
-- Correção aplicada: seed reescrito com Prisma Client idempotente.
-- Resultado: Tenant, Workspace, providers Goiânia/Aparecida e taxpayer mínimo são criados/atualizados sem exclusão de dados existentes.
+- Correção aplicada: seed reescrito com Prisma Client idempotente; carrega `.env` quando disponível, normaliza `postgres` para host local quando executado fora do Docker e usa fallback local do compose quando `DATABASE_URL` não está exportado.
+- Resultado: Tenant, Workspace, providers Goiânia/Aparecida e taxpayer mínimo são criados/atualizados sem exclusão de dados existentes, dentro ou fora do Docker.
 
 ## Arquivos alterados
 
 - `.env.example`
+- `apps/fiscal-gateway-api/src/main.ts`
 - `package.json`
 - `docker-compose.yml`
+- `infra/docker/frontend.Dockerfile`
 - `prisma/seed.cjs`
 - `apps/fiscal-admin/src/app/(protected)/dashboard/page.tsx`
 - `apps/fiscal-admin/src/app/(protected)/providers/page.tsx`
@@ -91,6 +117,8 @@ Também permanecem neste branch as correções da auditoria estrutural anterior 
 
 ## Evidências dos testes
 
+- `git status`, `git branch -a`, `git log --oneline -10`, `git remote -v`: branch local confirmada; remoto ainda não continha `fix/goiania-runtime-readiness-20260701` antes do push.
+- `pnpm install`: aprovado.
 - `pnpm lint`: aprovado.
 - `pnpm typecheck`: aprovado.
 - `pnpm build`: aprovado.
@@ -98,17 +126,45 @@ Também permanecem neste branch as correções da auditoria estrutural anterior 
 - `pnpm run test:unit`: 40/40 aprovados, incluindo:
   - persistência hermética de PDF Goiânia com checksum/interception;
   - reciclagem do browser Playwright por limiar de jobs.
-- `docker compose build worker api frontend --no-cache`: aprovado.
-- `docker compose up -d`: aprovado.
+- `docker compose config --quiet`: aprovado.
+- `CORS_ORIGINS=http://localhost:3000,http://192.241.152.36:3000 NEXT_PUBLIC_API_URL=http://192.241.152.36:3001 docker compose build --no-cache --quiet api worker frontend`: aprovado.
+- `CORS_ORIGINS=http://localhost:3000,http://192.241.152.36:3000 NEXT_PUBLIC_API_URL=http://192.241.152.36:3001 docker compose up -d`: aprovado.
 - `docker compose ps`: API, frontend, worker, PostgreSQL e Redis saudáveis.
 - `curl /health`: HTTP 200, `{"status":"ok","service":"fiscal-gateway-api"}`.
 - `curl /ready`: HTTP 200, PostgreSQL/Redis/BullMQ `up`.
+- CORS público: `Origin: http://192.241.152.36:3000` retornou `Access-Control-Allow-Origin: http://192.241.152.36:3000`.
+- Bundle frontend Docker: não contém `localhost:3001` e contém `192.241.152.36:3001` quando buildado com `NEXT_PUBLIC_API_URL` da VPS.
 - Worker health interno: HTTP 200, heartbeat fresco, fila principal vazia e DLQ visível.
 - `docker stats --no-stream`: worker em ~201 MiB logo após subida, sem Chromium acumulado em idle.
 - Logs `api`/`worker`: nenhum fatal/error/unhandled/panic encontrado na janela validada.
+- `pnpm prisma:seed`: aprovado fora do Docker, idempotente, com Tenant, Workspace e providers `goiania`/`aparecida` ativos.
 - Teste de seed mínimo: valida Tenant, Workspace e providers `goiania`/`aparecida` ativos.
 - PDF reproduzível: validado em mock hermético, sem acionar portal real.
 - API operacional `/api/v1/operations/summary`: validada com autenticação real; retornou providers, worker saudável, consultas recentes e inscrições mascaradas.
+
+## Deploy reproduzível na VPS
+
+Configurar no `.env` da VPS, sem versionar segredos:
+
+```env
+CORS_ORIGINS=http://localhost:3000,http://192.241.152.36:3000
+NEXT_PUBLIC_API_URL=http://192.241.152.36:3001
+```
+
+Atualizar a VPS apenas por Git/Docker:
+
+```bash
+cd /root/ConsultaTaxasGo
+git fetch origin
+git reset --hard origin/fix/goiania-runtime-readiness-20260701
+git clean -fd
+docker compose down
+docker compose build --no-cache api worker frontend
+docker compose up -d
+docker compose ps
+curl http://localhost:3001/health
+curl http://localhost:3001/ready
+```
 
 ## Riscos remanescentes
 
