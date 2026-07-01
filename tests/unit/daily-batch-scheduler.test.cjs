@@ -37,7 +37,7 @@ test("daily batch nao duplica lote no mesmo horario", async () => {
       }
     }
   };
-  const service = new DailyBatchProcessorService(prisma, {});
+  const service = new DailyBatchProcessorService(prisma, {}, { isAutomaticEnabled: () => false });
 
   const run = await service.createOrResumeRun({
     trigger: "scheduled",
@@ -58,7 +58,7 @@ test("daily batch processa Aparecida antes de Goiania", async () => {
       update: async () => ({})
     }
   };
-  const service = new DailyBatchProcessorService(prisma, {});
+  const service = new DailyBatchProcessorService(prisma, {}, { isAutomaticEnabled: () => false });
   service.ensureItems = async () => calls.push("ensure");
   service.enqueueProviderItems = async (_batchId, providerCode) => calls.push(`enqueue:${providerCode}`);
   service.waitProviderTerminal = async (_batchId, providerCode) => calls.push(`wait:${providerCode}`);
@@ -125,7 +125,7 @@ test("falha em um cliente nao trava os demais e vira revisao manual", async () =
   const queue = {
     enqueueConsultation: async (payload) => enqueued.push(payload)
   };
-  const service = new DailyBatchProcessorService(prisma, queue);
+  const service = new DailyBatchProcessorService(prisma, queue, { isAutomaticEnabled: () => false });
   service.refreshRunCounters = async () => {};
 
   await service.enqueueProviderItems("batch-1", "aparecida");
@@ -143,7 +143,7 @@ test("falha em Aparecida nao impede etapa Goiania", async () => {
       update: async () => ({})
     }
   };
-  const service = new DailyBatchProcessorService(prisma, {});
+  const service = new DailyBatchProcessorService(prisma, {}, { isAutomaticEnabled: () => false });
   service.ensureItems = async () => {};
   service.enqueueProviderItems = async (_batchId, providerCode) => {
     providers.push(providerCode);
@@ -168,7 +168,7 @@ test("reprocessamento manual cria nova tentativa", async () => {
       findMany: async () => []
     }
   };
-  const service = new DailyBatchProcessorService(prisma, {});
+  const service = new DailyBatchProcessorService(prisma, {}, { isAutomaticEnabled: () => false });
   service.enqueueProviderItems = async (_batchId, providerCode) => enqueuedProviders.push(providerCode);
 
   await service.process({
@@ -183,4 +183,23 @@ test("reprocessamento manual cria nova tentativa", async () => {
   assert.equal(updated[0].where.id, "item-1");
   assert.equal(updated[0].data.status, "PENDING");
   assert.deepEqual(enqueuedProviders, ["goiania"]);
+});
+
+test("falha no email automatico nao quebra conclusao do lote", async () => {
+  const prisma = {
+    dailyBatchRun: {
+      findUnique: async () => ({ id: "batch-email", startedAt: null }),
+      update: async () => ({})
+    }
+  };
+  const service = new DailyBatchProcessorService(prisma, {}, {
+    isAutomaticEnabled: () => true,
+    send: async () => { throw new Error("SMTP unavailable"); }
+  });
+  service.ensureItems = async () => {};
+  service.enqueueProviderItems = async () => {};
+  service.waitProviderTerminal = async () => {};
+  service.refreshRunCounters = async () => {};
+
+  await assert.doesNotReject(() => service.processRun("batch-email"));
 });

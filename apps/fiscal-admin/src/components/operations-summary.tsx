@@ -53,6 +53,17 @@ interface DailyBatchRun {
   manualReviewCount: number;
   skippedCount: number;
   pendingCount: number;
+  summaryEmail: {
+    id: string;
+    status: string;
+    to: string[];
+    cc: string[] | null;
+    generatedAt: string;
+    sentAt: string | null;
+    errorCode: string | null;
+    errorMessage: string | null;
+    automatic: boolean;
+  } | null;
   manualReviewItems: DailyBatchItem[];
 }
 
@@ -161,6 +172,7 @@ export function OperationsSummary({ view }: { view: "dashboard" | "providers" | 
           onReprocessItem={(itemId) => postOperation.mutate(`/api/v1/operations/daily-batch-items/${itemId}/reprocess`)}
           onReprocessErrors={(batchId) => postOperation.mutate(`/api/v1/operations/daily-batches/${batchId}/reprocess-errors`)}
           onStartManual={() => postOperation.mutate("/api/v1/operations/daily-batches")}
+          onSendSummary={(batchId) => postOperation.mutate(`/api/v1/operations/daily-batches/${batchId}/send-summary-email`)}
           busy={postOperation.isPending}
           error={postOperation.error instanceof Error ? postOperation.error.message : null}
         />
@@ -199,6 +211,7 @@ export function OperationsSummary({ view }: { view: "dashboard" | "providers" | 
         onReprocessItem={(itemId) => postOperation.mutate(`/api/v1/operations/daily-batch-items/${itemId}/reprocess`)}
         onReprocessErrors={(batchId) => postOperation.mutate(`/api/v1/operations/daily-batches/${batchId}/reprocess-errors`)}
         onStartManual={() => postOperation.mutate("/api/v1/operations/daily-batches")}
+        onSendSummary={(batchId) => postOperation.mutate(`/api/v1/operations/daily-batches/${batchId}/send-summary-email`)}
         busy={postOperation.isPending}
         error={postOperation.error instanceof Error ? postOperation.error.message : null}
       />
@@ -243,6 +256,7 @@ function DailyBatchPanel({
   onReprocessItem,
   onReprocessErrors,
   onStartManual,
+  onSendSummary,
   busy,
   error
 }: {
@@ -250,6 +264,7 @@ function DailyBatchPanel({
   onReprocessItem: (itemId: string) => void;
   onReprocessErrors: (batchId: string) => void;
   onStartManual: () => void;
+  onSendSummary: (batchId: string) => void;
   busy: boolean;
   error: string | null;
 }) {
@@ -305,6 +320,26 @@ function DailyBatchPanel({
             >
               Reprocessar erros do lote
             </button>
+            <button
+              type="button"
+              onClick={() => onSendSummary(current.id)}
+              disabled={busy}
+              className="rounded-full border border-ink/20 px-4 py-2 text-sm disabled:opacity-50"
+            >
+              {current.summaryEmail ? "Reenviar resumo" : "Enviar resumo agora"}
+            </button>
+          </div>
+
+          <div className="mt-4 rounded-2xl bg-shell p-4 text-sm">
+            <h4 className="font-semibold">Resumo por e-mail</h4>
+            {current.summaryEmail ? (
+              <div className="mt-2 space-y-1 text-ink/70">
+                <p>Status: {current.summaryEmail.status}</p>
+                <p>Destinatários: {current.summaryEmail.to.join(", ") || "não informados"}</p>
+                <p>Gerado: {formatDate(current.summaryEmail.generatedAt)}{current.summaryEmail.sentAt ? ` · Enviado: ${formatDate(current.summaryEmail.sentAt)}` : ""}</p>
+                {current.summaryEmail.errorMessage ? <p className="text-red-700">Último resultado: {current.summaryEmail.errorCode ?? "erro"} · {current.summaryEmail.errorMessage}</p> : <p>Último resultado: {current.summaryEmail.status}</p>}
+              </div>
+            ) : <p className="mt-2 text-ink/60">Resumo ainda não gerado.</p>}
           </div>
 
           <div className="mt-5">

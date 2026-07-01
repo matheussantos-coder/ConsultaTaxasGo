@@ -17,6 +17,10 @@ export class DailyBatchOperationsService {
       orderBy: { scheduledFor: "desc" },
       take: 20,
       include: {
+        summaryEmails: {
+          orderBy: { createdAt: "desc" },
+          take: 1
+        },
         items: {
           orderBy: [{ provider: "asc" }, { updatedAt: "desc" }],
           take: 50,
@@ -40,6 +44,10 @@ export class DailyBatchOperationsService {
       where: { tenantId, workspaceId },
       orderBy: { scheduledFor: "desc" },
       include: {
+        summaryEmails: {
+          orderBy: { createdAt: "desc" },
+          take: 1
+        },
         items: {
           where: {
             status: {
@@ -195,6 +203,17 @@ export class DailyBatchOperationsService {
         name: string;
       };
     }>;
+    summaryEmails?: Array<{
+      id: string;
+      status: string;
+      toEmails: unknown;
+      ccEmails: unknown;
+      generatedAt: Date;
+      sentAt: Date | null;
+      errorCode: string | null;
+      errorMessage: string | null;
+      automatic: boolean;
+    }>;
   }) {
     return {
       id: run.id,
@@ -214,6 +233,17 @@ export class DailyBatchOperationsService {
       errorSummary: run.errorSummary,
       createdAt: run.createdAt.toISOString(),
       updatedAt: run.updatedAt.toISOString(),
+      summaryEmail: run.summaryEmails?.[0] ? {
+        id: run.summaryEmails[0].id,
+        status: run.summaryEmails[0].status,
+        to: run.summaryEmails[0].toEmails,
+        cc: run.summaryEmails[0].ccEmails,
+        generatedAt: run.summaryEmails[0].generatedAt.toISOString(),
+        sentAt: run.summaryEmails[0].sentAt?.toISOString() ?? null,
+        errorCode: run.summaryEmails[0].errorCode,
+        errorMessage: run.summaryEmails[0].errorMessage,
+        automatic: run.summaryEmails[0].automatic
+      } : null,
       items: run.items?.map((item) => ({
         id: item.id,
         clientId: item.clientId,

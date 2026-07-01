@@ -1,7 +1,7 @@
 # Auditoria de prontidão para produção
 
 Data: 2026-07-01 (UTC)
-Branch: `fix/goiania-runtime-readiness-20260701`
+Branch: `feature/daily-batch-summary-email`
 Resultado final: **PARTIALLY_READY**
 
 ## Resumo executivo
@@ -11,6 +11,15 @@ Os bloqueadores críticos da auditoria anterior foram endereçados com correçõ
 O status sobe de `NOT_READY` para `PARTIALLY_READY` porque os principais riscos de runtime agora têm mitigação e testes herméticos reproduzíveis. A aprovação plena ainda depende de nova janela controlada contra o portal real de Goiânia para confirmar emissão/PDF real com cliente autorizado, pois não foram alteradas regras tributárias nem dados reais de clientes. Em 2026-07-01 também foi implementado o scheduler operacional diário às 09:00 America/Sao_Paulo, com execução Aparecida -> Goiânia, revisão manual e reprocessamento.
 
 ## Problemas corrigidos nesta etapa
+
+### AUD-022 — resumo diário sem geração, envio ou rastreabilidade
+
+- Severidade: alta.
+- Impacto: o lote diário terminava sem comunicar o resultado à operação; não havia registro de geração, destinatários, tentativa ou falha do resumo.
+- Causa raiz: `DailyBatchRun` atualizava apenas contadores e não existia um fluxo de e-mail de escopo de lote. O mecanismo anterior de e-mail exigia vínculo com um cliente/consulta e, por isso, não era apropriado para um resumo multi-cliente.
+- Risco adicional identificado: API e worker não possuíam um gerador compartilhado; implementar templates independentes criaria divergência entre envio automático e manual.
+- Correção planejada: entidade auditável própria, normalizador/renderer compartilhado, envio isolado no término do lote, endpoint manual e estado exposto no frontend. O envio deve respeitar test mode, allowlist e configuração explícita de destinatários.
+- Correção aplicada: criada `DailyBatchSummaryEmail`; renderer e normalizador são compartilhados; worker envia automaticamente de forma idempotente e não bloqueante; API oferece envio/reenvio síncrono; frontend mostra o último resultado. Homologação permanece limitada a `matheus.santos@imobi.tech`, e a lista futura de produção não é ativada automaticamente.
 
 ### AUD-019 — divergência entre branch local, GitHub e VPS
 
@@ -97,6 +106,9 @@ O status sobe de `NOT_READY` para `PARTIALLY_READY` porque os principais riscos 
 - `.env.example`
 - `prisma/schema.prisma`
 - `prisma/migrations/202607010020_daily_batch_scheduler/migration.sql`
+- `prisma/migrations/202607010030_daily_batch_summary_email/migration.sql`
+- `packages/shared/src/index.ts`
+- `packages/shared/src/lib/daily-batch-summary-email.ts`
 - `packages/shared/src/lib/constants.ts`
 - `packages/shared/src/lib/contracts.ts`
 - `apps/fiscal-gateway-api/src/main.ts`
@@ -110,6 +122,7 @@ O status sobe de `NOT_READY` para `PARTIALLY_READY` porque os principais riscos 
 - `apps/fiscal-admin/src/components/clients-page.tsx`
 - `apps/fiscal-admin/src/components/operations-summary.tsx`
 - `apps/fiscal-gateway-api/src/modules/operations/daily-batch-operations.service.ts`
+- `apps/fiscal-gateway-api/src/modules/operations/daily-batch-summary-email.service.ts`
 - `apps/fiscal-gateway-api/src/modules/app.module.ts`
 - `apps/fiscal-gateway-api/src/modules/operations/operations.controller.ts`
 - `apps/fiscal-gateway-api/src/modules/operations/operations.module.ts`
@@ -122,6 +135,7 @@ O status sobe de `NOT_READY` para `PARTIALLY_READY` porque os principais riscos 
 - `apps/fiscal-worker/src/services/daily-batch/daily-batch-processor.service.ts`
 - `apps/fiscal-worker/src/services/daily-batch/daily-batch-schedule.service.ts`
 - `apps/fiscal-worker/src/services/daily-batch/daily-batch-scheduler.service.ts`
+- `apps/fiscal-worker/src/services/daily-batch/daily-batch-summary-email.service.ts`
 - `apps/fiscal-worker/src/services/execution/consultation-queue.service.ts`
 - `apps/fiscal-worker/src/services/worker-health-server.service.ts`
 - `providers/goiania/src/browser/playwright-browser.service.ts`
@@ -130,6 +144,7 @@ O status sobe de `NOT_READY` para `PARTIALLY_READY` porque os principais riscos 
 - `providers/goiania/src/portaltributos/goiania-scarr-emission.service.ts`
 - `tests/integration/minimum-seed.integration.test.cjs`
 - `tests/unit/daily-batch-scheduler.test.cjs`
+- `tests/unit/daily-batch-summary-email.test.cjs`
 - `tests/unit/goiania-portaltributos-phase17.test.cjs`
 - `docs/daily_batch_scheduler.md`
 - `docs/production_audit_report.md`
@@ -138,13 +153,23 @@ Também permanecem neste branch as correções da auditoria estrutural anterior 
 
 ## Evidências dos testes
 
+### Resumo diário por e-mail
+
+- Nova migration `202607010030_daily_batch_summary_email` aplicada; 17/17 migrations em dia.
+- Resumo armazena tentativa, geração, destinatários, status, horário, provedor, identificador externo e erro seguro sem persistir credenciais ou payload técnico.
+- Testes cobrem sucesso, falha, não consultados, normalização, isolamento de falha automática, serviço do endpoint manual e bloqueio de Wesley fora de `DAILY_BATCH_SUMMARY_EMAIL_TO`.
+- Envio real de homologação aceito em 2026-07-01 às 23:11:52 UTC, status `SENT`, somente para `matheus.santos@imobi.tech`; nenhum CC e nenhum envio para Wesley.
+- O corpo de homologação contém a identificação “Ambiente de homologação - teste de recebimento do resumo diário” e usa inscrições mascaradas.
+- Frontend expõe status, destinatários, geração/envio, último erro e ações “Enviar resumo agora”/“Reenviar resumo”.
+- Build Docker final sem cache aprovado; as cinco unidades permaneceram saudáveis, `/health` e `/ready` retornaram HTTP 200 e os logs finais não continham fatal/uncaught/unhandled/panic.
+
 - `git status`, `git branch -a`, `git log --oneline -10`, `git remote -v`: branch local confirmada; remoto ainda não continha `fix/goiania-runtime-readiness-20260701` antes do push.
 - `pnpm install`: aprovado.
 - `pnpm lint`: aprovado.
 - `pnpm typecheck`: aprovado.
 - `pnpm build`: aprovado.
-- `pnpm test`: aprovado; 40 unitários, 9 integrações + 1 live skip, 5 E2E + 1 timing skip.
-- `pnpm run test:unit`: 40/40 aprovados, incluindo:
+- `pnpm test`: aprovado; 53 unitários, 10 integrações + 1 live skip, 5 E2E + 1 timing skip.
+- `pnpm run test:unit`: 53/53 aprovados, incluindo:
   - persistência hermética de PDF Goiânia com checksum/interception;
   - reciclagem do browser Playwright por limiar de jobs.
 - `docker compose config --quiet`: aprovado.
@@ -201,6 +226,7 @@ curl http://localhost:3001/ready
 - Worker healthcheck Docker validado como saudável na imagem final.
 - Frontend operacional é leitura mínima, ainda sem drill-down completo de HAR/screenshots/traces na própria tela.
 - O scheduler diário está implementado, mas deve ser acompanhado nos primeiros dias para calibrar tempo máximo por provider e concorrência real.
+- O aceite `SENT` do provedor não comprova entrega na caixa postal; acompanhar eventual bounce/delivery no provedor de e-mail.
 
 ## Recomendação de prontidão
 

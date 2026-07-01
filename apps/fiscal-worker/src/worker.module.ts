@@ -31,6 +31,7 @@ import { WorkerHealthServerService } from "./services/worker-health-server.servi
 import { DailyBatchProcessorService } from "./services/daily-batch/daily-batch-processor.service";
 import { DailyBatchSchedulerService } from "./services/daily-batch/daily-batch-scheduler.service";
 import { DailyBatchScheduleService } from "./services/daily-batch/daily-batch-schedule.service";
+import { DailyBatchSummaryEmailService } from "./services/daily-batch/daily-batch-summary-email.service";
 
 @Global()
 @Module({
@@ -45,6 +46,7 @@ import { DailyBatchScheduleService } from "./services/daily-batch/daily-batch-sc
     DailyBatchProcessorService,
     DailyBatchSchedulerService,
     DailyBatchScheduleService,
+    DailyBatchSummaryEmailService,
     ConsultationQueueService,
     DebtNormalizationService,
     RawPayloadPersistenceService,

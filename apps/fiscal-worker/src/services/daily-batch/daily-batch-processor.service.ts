@@ -16,6 +16,7 @@ import {
 } from "@fiscal/shared";
 import { PrismaService } from "../prisma.service";
 import { ConsultationQueueService } from "../execution/consultation-queue.service";
+import { DailyBatchSummaryEmailService } from "./daily-batch-summary-email.service";
 
 const TERMINAL_ITEM_STATUSES = [
   DailyBatchItemStatus.SUCCESS,
@@ -37,7 +38,8 @@ export class DailyBatchProcessorService {
 
   constructor(
     private readonly prisma: PrismaService,
-    private readonly queueService: ConsultationQueueService
+    private readonly queueService: ConsultationQueueService,
+    private readonly summaryEmailService: DailyBatchSummaryEmailService
   ) {}
 
   async process(payload: DailyBatchJobPayload) {
@@ -126,6 +128,18 @@ export class DailyBatchProcessorService {
         }
       });
       throw error;
+    } finally {
+      if (this.summaryEmailService.isAutomaticEnabled()) {
+        try {
+          await this.summaryEmailService.send(batchId, { automatic: true });
+        } catch (error) {
+          this.logger.error({
+            message: "Daily batch completed but summary email failed",
+            batchId,
+            error: error instanceof Error ? error.message : String(error)
+          });
+        }
+      }
     }
   }
 

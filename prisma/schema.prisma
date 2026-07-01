@@ -66,6 +66,13 @@ enum DailyBatchItemStatus {
   MANUAL_REVIEW_REQUIRED
 }
 
+enum DailyBatchSummaryEmailStatus {
+  GENERATING
+  DRY_RUN
+  SENT
+  FAILED
+}
+
 enum EmailDispatchStatus {
   PENDING
   READY
@@ -314,6 +321,7 @@ model Tenant {
   clientProviderAccounts ClientProviderAccount[]
   dailyBatchRuns DailyBatchRun[]
   dailyBatchItems DailyBatchItem[]
+  dailyBatchSummaryEmails DailyBatchSummaryEmail[]
 }
 
 model Workspace {
@@ -332,6 +340,7 @@ model Workspace {
   clientProviderAccounts ClientProviderAccount[]
   dailyBatchRuns DailyBatchRun[]
   dailyBatchItems DailyBatchItem[]
+  dailyBatchSummaryEmails DailyBatchSummaryEmail[]
 
   @@unique([tenantId, slug])
 }
@@ -617,10 +626,41 @@ model DailyBatchRun {
   tenant            Tenant              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   workspace         Workspace           @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   items             DailyBatchItem[]
+  summaryEmails     DailyBatchSummaryEmail[]
 
   @@index([tenantId, workspaceId, status])
   @@index([scheduledFor])
   @@unique([tenantId, workspaceId, scheduledFor])
+}
+
+model DailyBatchSummaryEmail {
+  id                 String                       @id @default(uuid())
+  batchId            String
+  tenantId           String
+  workspaceId        String
+  status             DailyBatchSummaryEmailStatus @default(GENERATING)
+  subject            String
+  toEmails           Json
+  ccEmails           Json?
+  generatedAt        DateTime                     @default(now())
+  sentAt             DateTime?
+  providerName       String?
+  providerMessageId  String?
+  providerHttpStatus Int?
+  errorCode          String?
+  errorMessage       String?
+  requestedBy        String?
+  automatic          Boolean                      @default(false)
+  deduplicationKey   String?                      @unique
+  metadata           Json?
+  createdAt          DateTime                     @default(now())
+  updatedAt          DateTime                     @updatedAt
+  batch              DailyBatchRun                @relation(fields: [batchId], references: [id], onDelete: Cascade)
+  tenant             Tenant                       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  workspace          Workspace                    @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@index([batchId, createdAt])
+  @@index([tenantId, workspaceId, status])
 }
 
 model DailyBatchItem {

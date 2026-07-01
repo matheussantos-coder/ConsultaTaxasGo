@@ -6,13 +6,15 @@ import { RolesGuard } from "../auth/roles.guard";
 import { TenantGuard } from "../auth/tenant.guard";
 import { OperationsService } from "./operations.service";
 import { DailyBatchOperationsService } from "./daily-batch-operations.service";
+import { DailyBatchSummaryEmailOperationsService } from "./daily-batch-summary-email.service";
 
 @Controller("operations")
 @UseGuards(JwtAuthGuard, TenantGuard, RolesGuard)
 export class OperationsController {
   constructor(
     private readonly operationsService: OperationsService,
-    private readonly dailyBatchOperationsService: DailyBatchOperationsService
+    private readonly dailyBatchOperationsService: DailyBatchOperationsService,
+    private readonly dailyBatchSummaryEmailService: DailyBatchSummaryEmailOperationsService
   ) {}
 
   @Get("summary")
@@ -44,6 +46,17 @@ export class OperationsController {
       tenantId: request.user.tenantId,
       workspaceId: request.user.workspaceId,
       batchId,
+      requestedBy: request.user.sub
+    });
+  }
+
+  @Post("daily-batches/:batchId/send-summary-email")
+  @Roles(USER_ROLES.ADMIN, USER_ROLES.OPERATOR, USER_ROLES.SYSTEM)
+  sendDailyBatchSummaryEmail(@Param("batchId") batchId: string, @Req() request: any) {
+    return this.dailyBatchSummaryEmailService.send({
+      batchId,
+      tenantId: request.user.tenantId,
+      workspaceId: request.user.workspaceId,
       requestedBy: request.user.sub
     });
   }

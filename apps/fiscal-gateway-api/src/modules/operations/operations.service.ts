@@ -81,6 +81,10 @@ export class OperationsService {
         },
         take: 5,
         include: {
+          summaryEmails: {
+            orderBy: { createdAt: "desc" },
+            take: 1
+          },
           items: {
             where: {
               manualReviewRequired: true
@@ -163,6 +167,17 @@ export class OperationsService {
         skippedCount: batch.skippedCount,
         pendingCount: batch.pendingCount,
         errorSummary: batch.errorSummary,
+        summaryEmail: batch.summaryEmails[0] ? {
+          id: batch.summaryEmails[0].id,
+          status: batch.summaryEmails[0].status,
+          to: batch.summaryEmails[0].toEmails,
+          cc: batch.summaryEmails[0].ccEmails,
+          generatedAt: batch.summaryEmails[0].generatedAt.toISOString(),
+          sentAt: batch.summaryEmails[0].sentAt?.toISOString() ?? null,
+          errorCode: batch.summaryEmails[0].errorCode,
+          errorMessage: batch.summaryEmails[0].errorMessage,
+          automatic: batch.summaryEmails[0].automatic
+        } : null,
         manualReviewItems: batch.items.map((item) => ({
           id: item.id,
           clientId: item.clientId,

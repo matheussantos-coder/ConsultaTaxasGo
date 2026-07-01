@@ -111,8 +111,63 @@ Para teste manual controlado, usar o botão “Iniciar lote manual” no dashboa
 
 ## Segurança
 
-- O scheduler não envia e-mail real por conta própria.
-- Se `EMAIL_TEST_MODE=true`, o fluxo de e-mail permanece em modo teste/dry-run conforme configuração existente.
+- O scheduler pode enviar o resumo operacional ao terminar, sem alterar o resultado do lote se o provedor de e-mail falhar.
+- Se `EMAIL_TEST_MODE=true`, o destinatário efetivo é somente `EMAIL_TEST_RECIPIENT`, que também precisa constar explicitamente em `DAILY_BATCH_SUMMARY_EMAIL_TO`.
+- Com `EMAIL_ALLOW_REAL_RECIPIENTS=false`, destinatários reais fora do modo de teste são bloqueados.
 - Nenhum dado é excluído.
 - Consultas anteriores permanecem preservadas e vinculadas por histórico.
 - PDFs, cookies, traces, HARs reais, tokens e `.env` não devem ser versionados.
+
+## Resumo diário por e-mail
+
+Configuração de homologação:
+
+```env
+DAILY_BATCH_SUMMARY_EMAIL_ENABLED=true
+DAILY_BATCH_SUMMARY_EMAIL_TO=matheus.santos@imobi.tech
+DAILY_BATCH_SUMMARY_EMAIL_CC=
+DAILY_BATCH_SUMMARY_EMAIL_INCLUDE_SUCCESS=true
+DAILY_BATCH_SUMMARY_EMAIL_INCLUDE_ERRORS=true
+DAILY_BATCH_SUMMARY_EMAIL_INCLUDE_SKIPPED=true
+EMAIL_TEST_MODE=true
+EMAIL_TEST_RECIPIENT=matheus.santos@imobi.tech
+EMAIL_ALLOW_REAL_RECIPIENTS=false
+```
+
+A lista futura de produção pode ser preparada sem ser ativada:
+
+```env
+DAILY_BATCH_SUMMARY_EMAIL_PRODUCTION_TO=wesley.rodrigues@imobi.tech,matheus.santos@imobi.tech
+```
+
+`DAILY_BATCH_SUMMARY_EMAIL_PRODUCTION_TO` é apenas referência operacional e nunca substitui automaticamente `DAILY_BATCH_SUMMARY_EMAIL_TO`. Wesley somente receberá quando seu endereço for adicionado explicitamente a `DAILY_BATCH_SUMMARY_EMAIL_TO`, o modo de teste for desativado e destinatários reais forem liberados.
+
+Ao terminar o lote, o worker gera uma tentativa idempotente automática e registra status, destinatários, horários, identificador do provedor e erro seguro na tabela `DailyBatchSummaryEmail`. Uma falha de e-mail não altera o status nem interrompe o lote.
+
+O resumo contém contadores, sucessos, falhas/revisão manual e itens não consultados. Inscrições municipais são mascaradas. Erros técnicos são traduzidos para mensagem humana e ação recomendada; tokens, cookies, HARs, traces e payloads técnicos não são incluídos.
+
+### Envio e reenvio manual
+
+Na tela Dashboard/Observabilidade, usar “Enviar resumo agora” ou “Reenviar resumo”. O resultado mais recente, destinatários e horário ficam visíveis no painel.
+
+Endpoint autenticado equivalente:
+
+```http
+POST /api/v1/operations/daily-batches/:batchId/send-summary-email
+```
+
+Resposta bem-sucedida em homologação/dry-run:
+
+```json
+{
+  "success": true,
+  "status": "DRY_RUN"
+}
+```
+
+Em envio real aceito pelo provedor, o status é `SENT`. Falhas retornam `success: false`, ficam persistidas com status `FAILED` e aparecem no frontend. Para conferir a operação:
+
+```bash
+docker compose logs worker | grep "Daily batch summary email"
+docker compose logs api | grep "Daily batch summary email"
+```
