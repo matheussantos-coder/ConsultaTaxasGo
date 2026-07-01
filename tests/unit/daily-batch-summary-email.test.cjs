@@ -4,7 +4,8 @@ const assert = require("node:assert/strict");
 const {
   normalizeDailyBatchError,
   renderDailyBatchSummary,
-  resolveDailyBatchSummaryRecipients
+  resolveDailyBatchSummaryRecipients,
+  deliverDailyBatchSummary
 } = require("../../packages/shared/dist/lib/daily-batch-summary-email.js");
 
 function baseInput(items) {
@@ -46,21 +47,95 @@ const options = { includeSuccess: true, includeErrors: true, includeSkipped: tru
 
 test("gera resumo com sucessos, debitos e PDF", () => {
   const rendered = renderDailyBatchSummary(baseInput([item({})]), options);
-  assert.match(rendered.bodyText, /Sucessos:/);
-  assert.match(rendered.bodyText, /Débitos encontrados: 2/);
-  assert.match(rendered.bodyText, /PDF emitido: sim/);
+  assert.match(rendered.bodyText, /A\. Consultas concluídas com sucesso/);
+  assert.match(rendered.bodyText, /Foram encontrados 2 débitos/);
+  assert.match(rendered.bodyText, /PDF emitido: Sim/);
+  assert.match(rendered.bodyHtml, /<table/);
+  assert.match(rendered.bodyHtml, /Consultas concluídas com sucesso/);
+  assert.match(rendered.bodyHtml, /Foram encontrados 2 débitos/);
 });
 
 test("gera resumo com falhas e mensagem normalizada", () => {
   const rendered = renderDailyBatchSummary(baseInput([item({ status: "TIMEOUT", errorCode: "GOIANIA_DEBT_DETAIL_RESPONSE_TIMEOUT", manualReviewRequired: true })]), options);
-  assert.match(rendered.bodyText, /portal de Goiânia não retornou/);
-  assert.match(rendered.bodyText, /Revisão manual: sim/);
+  assert.match(rendered.bodyText, /portal de Goiânia demorou demais/);
+  assert.match(rendered.bodyText, /Precisa de revisão manual: Sim/);
+  assert.match(rendered.bodyHtml, /Consultas com erro ou revisão manual/);
+  assert.match(rendered.bodyHtml, /Reprocessar manualmente pelo painel mais tarde/);
+  assert.match(rendered.subject, /Atenção necessária$/);
 });
 
 test("gera resumo com clientes nao consultados", () => {
   const rendered = renderDailyBatchSummary(baseInput([item({ status: "SKIPPED", errorCode: "ACTIVE_CONSULTATION_EXISTS" })]), options);
-  assert.match(rendered.bodyText, /Não consultados:/);
+  assert.match(rendered.bodyText, /C\. Clientes não consultados/);
   assert.match(rendered.bodyText, /já existe uma consulta em andamento/);
+  assert.match(rendered.bodyHtml, /Clientes não consultados/);
+  assert.match(rendered.bodyHtml, /Não consultado/);
+});
+
+test("HTML possui secoes, cards e tabelas separadas", () => {
+  const rendered = renderDailyBatchSummary(baseInput([
+    item({ status: "SUCCESS" }),
+    item({ clientName: "Cliente com erro", status: "FAILED", errorCode: "PROVIDER_UNAVAILABLE" }),
+    item({ clientName: "Cliente pendente", status: "SKIPPED" })
+  ]), options);
+  for (const section of ["A. Consultas concluídas", "B. Consultas com erro", "C. Clientes não consultados", "D. Resumo por município", "E. Próximas ações recomendadas"]) {
+    assert.match(rendered.bodyHtml, new RegExp(section.replace(".", "\\.")));
+  }
+  assert.match(rendered.bodyHtml, /Total de clientes/);
+  assert.match(rendered.bodyHtml, /PDFs emitidos/);
+  assert.ok((rendered.bodyHtml.match(/role="table"/g) ?? []).length >= 4);
+});
+
+test("status tecnicos sao traduzidos e codigo fica secundario", () => {
+  const rendered = renderDailyBatchSummary(baseInput([item({ status: "MANUAL_REVIEW_REQUIRED", errorCode: "INTEGRATION_TEST", manualReviewRequired: true, consultationId: null })]), options);
+  assert.match(rendered.bodyHtml, /Precisa de revisão manual/);
+  assert.doesNotMatch(rendered.bodyHtml, />MANUAL_REVIEW_REQUIRED</);
+  assert.match(rendered.bodyHtml, /Código técnico: INTEGRATION_TEST/);
+  assert.doesNotMatch(rendered.bodyText, /consultationId não disponível/);
+  assert.match(rendered.bodyText, /Erro inesperado/);
+});
+
+test("lote em andamento usa linguagem de visao parcial", () => {
+  const input = baseInput([item({ status: "PROCESSING" })]);
+  input.status = "RUNNING";
+  input.finishedAt = null;
+  input.pendingCount = 1;
+  const rendered = renderDailyBatchSummary(input, options);
+  assert.match(rendered.bodyHtml, /O lote ainda está em andamento|o lote ainda está em andamento/i);
+  assert.match(rendered.bodyText, /visão parcial/);
+  assert.doesNotMatch(rendered.bodyText, /Fim: não finalizado/);
+});
+
+test("renderer mantem fallback em texto simples", () => {
+  const rendered = renderDailyBatchSummary(baseInput([item({})]), options);
+  assert.ok(rendered.bodyText.length > 100);
+  assert.doesNotMatch(rendered.bodyText, /<table|<html/i);
+  assert.match(rendered.bodyText, /Este e-mail foi gerado automaticamente/);
+});
+
+test("transporte envia HTML com content type compativel", async () => {
+  let payload;
+  const result = await deliverDailyBatchSummary({
+    subject: "Resumo",
+    bodyText: "Fallback",
+    bodyHtml: "<html><body><h1>Resumo</h1></body></html>",
+    to: ["matheus.santos@imobi.tech"],
+    cc: [],
+    env: {
+      EMAIL_DELIVERY_MODE: "real",
+      EMAIL_REAL_SEND_ENABLED: "true",
+      EMAIL_FROM_ADDRESS: "sistema@imobi.tech",
+      LOCAWEB_SMTP_TOKEN: "token-test"
+    },
+    fetchImpl: async (_url, init) => {
+      payload = JSON.parse(init.body);
+      return new Response("{}", { status: 201, headers: { location: "/v1/messages/999" } });
+    }
+  });
+  assert.equal(result.status, "SENT");
+  assert.match(payload.body, /<html>/);
+  assert.equal(payload.headers["Content-Type"], "text/html; charset=UTF-8");
+  assert.equal(payload.headers["x-text-fallback-available"], "true");
 });
 
 test("normaliza erros conhecidos e desconhecidos", () => {

@@ -55,6 +55,7 @@ export class DailyBatchSummaryEmailService {
       const delivery = await deliverDailyBatchSummary({
         subject: render.subject,
         bodyText: render.bodyText,
+        bodyHtml: render.bodyHtml,
         to: recipients.to,
         cc: recipients.cc,
         env: process.env

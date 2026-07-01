@@ -146,6 +146,10 @@ Ao terminar o lote, o worker gera uma tentativa idempotente automática e regist
 
 O resumo contém contadores, sucessos, falhas/revisão manual e itens não consultados. Inscrições municipais são mascaradas. Erros técnicos são traduzidos para mensagem humana e ação recomendada; tokens, cookies, HARs, traces e payloads técnicos não são incluídos.
 
+O conteúdo principal é HTML compatível com Gmail, sem CSS externo: cabeçalho, seis cards, tabelas separadas, badges discretos, resumo por município e próximas ações. O mesmo renderer mantém uma versão em texto simples para fallback e testes. Códigos técnicos, quando necessários, aparecem apenas em tamanho reduzido como referência de suporte; estados como `MANUAL_REVIEW_REQUIRED`, `TIMEOUT` e `SKIPPED` nunca são apresentados como mensagem principal.
+
+Quando o lote ainda está em andamento, o cabeçalho informa explicitamente que se trata de uma visão parcial. Quando há falha, timeout ou revisão manual, o assunto recebe o sufixo “Atenção necessária”.
+
 ### Envio e reenvio manual
 
 Na tela Dashboard/Observabilidade, usar “Enviar resumo agora” ou “Reenviar resumo”. O resultado mais recente, destinatários e horário ficam visíveis no painel.

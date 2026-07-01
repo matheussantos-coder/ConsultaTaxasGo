@@ -1,7 +1,7 @@
 # Auditoria de prontidão para produção
 
 Data: 2026-07-01 (UTC)
-Branch: `feature/daily-batch-summary-email`
+Branch: `fix/daily-batch-summary-email-template`
 Resultado final: **PARTIALLY_READY**
 
 ## Resumo executivo
@@ -11,6 +11,15 @@ Os bloqueadores críticos da auditoria anterior foram endereçados com correçõ
 O status sobe de `NOT_READY` para `PARTIALLY_READY` porque os principais riscos de runtime agora têm mitigação e testes herméticos reproduzíveis. A aprovação plena ainda depende de nova janela controlada contra o portal real de Goiânia para confirmar emissão/PDF real com cliente autorizado, pois não foram alteradas regras tributárias nem dados reais de clientes. Em 2026-07-01 também foi implementado o scheduler operacional diário às 09:00 America/Sao_Paulo, com execução Aparecida -> Goiânia, revisão manual e reprocessamento.
 
 ## Problemas corrigidos nesta etapa
+
+### AUD-023 — resumo diário ilegível e enviado apenas como texto
+
+- Severidade: alta.
+- Impacto: o destinatário recebia um bloco textual semelhante a log, com estados técnicos crus, pouca hierarquia visual e baixa capacidade de identificar rapidamente clientes com erro e ações necessárias.
+- Causa raiz: o renderer compartilhado produzia somente `bodyText`; o transporte enviava esse conteúdo sem `Content-Type: text/html`. Assunto, estados do lote e referências ausentes também eram apresentados em linguagem técnica.
+- Evidência de protocolo: a API SMTP da Locaweb aceita HTML no campo `body` quando o header da mensagem define `Content-Type: text/html`.
+- Correção planejada: gerar HTML compatível com Gmail e fallback textual no mesmo renderer compartilhado, normalizar toda linguagem operacional e enviar o HTML com o content type explícito, preservando as proteções de destinatário.
+- Correção aplicada: o renderer compartilhado agora entrega HTML com CSS inline, cards, tabelas, badges, resumo por município, próximas ações e fallback textual. API e worker enviam o mesmo `bodyHtml` com `Content-Type: text/html; charset=UTF-8`; estados técnicos foram traduzidos e códigos aparecem somente como referência secundária.
 
 ### AUD-022 — resumo diário sem geração, envio ou rastreabilidade
 
@@ -159,8 +168,10 @@ Também permanecem neste branch as correções da auditoria estrutural anterior 
 - Resumo armazena tentativa, geração, destinatários, status, horário, provedor, identificador externo e erro seguro sem persistir credenciais ou payload técnico.
 - Testes cobrem sucesso, falha, não consultados, normalização, isolamento de falha automática, serviço do endpoint manual e bloqueio de Wesley fora de `DAILY_BATCH_SUMMARY_EMAIL_TO`.
 - Envio real de homologação aceito em 2026-07-01 às 23:11:52 UTC, status `SENT`, somente para `matheus.santos@imobi.tech`; nenhum CC e nenhum envio para Wesley.
+- Novo template HTML enviado em homologação em 2026-07-01 às 23:53:50 UTC, status `SENT`, somente para `matheus.santos@imobi.tech`. A consulta ao provedor confirmou mensagem `Enviado`, `Content-Type: text/html; charset=UTF-8`, corpo HTML e aviso de homologação; Wesley permaneceu ausente.
 - O corpo de homologação contém a identificação “Ambiente de homologação - teste de recebimento do resumo diário” e usa inscrições mascaradas.
 - Frontend expõe status, destinatários, geração/envio, último erro e ações “Enviar resumo agora”/“Reenviar resumo”.
+- Template HTML validado com seções independentes para sucesso, erro/revisão e não consultados; assunto recebe “Atenção necessária” quando há ocorrência e lotes em andamento exibem aviso de visão parcial.
 - Build Docker final sem cache aprovado; as cinco unidades permaneceram saudáveis, `/health` e `/ready` retornaram HTTP 200 e os logs finais não continham fatal/uncaught/unhandled/panic.
 
 - `git status`, `git branch -a`, `git log --oneline -10`, `git remote -v`: branch local confirmada; remoto ainda não continha `fix/goiania-runtime-readiness-20260701` antes do push.
@@ -168,8 +179,8 @@ Também permanecem neste branch as correções da auditoria estrutural anterior 
 - `pnpm lint`: aprovado.
 - `pnpm typecheck`: aprovado.
 - `pnpm build`: aprovado.
-- `pnpm test`: aprovado; 53 unitários, 10 integrações + 1 live skip, 5 E2E + 1 timing skip.
-- `pnpm run test:unit`: 53/53 aprovados, incluindo:
+- `pnpm test`: aprovado; 58 unitários, 10 integrações + 1 live skip, 5 E2E + 1 timing skip.
+- `pnpm run test:unit`: 58/58 aprovados, incluindo:
   - persistência hermética de PDF Goiânia com checksum/interception;
   - reciclagem do browser Playwright por limiar de jobs.
 - `docker compose config --quiet`: aprovado.

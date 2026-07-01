@@ -78,7 +78,7 @@ export class DailyBatchSummaryEmailOperationsService {
 
     try {
       const recipients = resolveDailyBatchSummaryRecipients(process.env);
-      const delivery = await deliverDailyBatchSummary({ subject: render.subject, bodyText: render.bodyText, to: recipients.to, cc: recipients.cc, env: process.env });
+      const delivery = await deliverDailyBatchSummary({ subject: render.subject, bodyText: render.bodyText, bodyHtml: render.bodyHtml, to: recipients.to, cc: recipients.cc, env: process.env });
       const updated = await this.prisma.dailyBatchSummaryEmail.update({
         where: { id: attempt.id },
         data: {
