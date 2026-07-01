@@ -1,0 +1,123 @@
+# Auditoria de prontidão para produção
+
+Data: 2026-07-01 (UTC)
+Branch: `fix/goiania-runtime-readiness-20260701`
+Resultado final: **PARTIALLY_READY**
+
+## Resumo executivo
+
+Os bloqueadores críticos da auditoria anterior foram endereçados com correções mínimas e compatíveis. O sistema deixa de depender de esperas genéricas do Playwright no caminho crítico de Goiânia, passa a registrar respostas relevantes por etapa, recicla o browser compartilhado por limiar operacional, expõe healthcheck real do worker, substitui páginas operacionais placeholder por leituras reais e corrige o seed para execução idempotente dentro e fora do Docker.
+
+O status sobe de `NOT_READY` para `PARTIALLY_READY` porque os principais riscos de runtime agora têm mitigação e testes herméticos reproduzíveis. A aprovação plena ainda depende de nova janela controlada contra o portal real de Goiânia para confirmar emissão/PDF real com cliente autorizado, pois não foram alteradas regras tributárias nem dados reais de clientes.
+
+## Problemas corrigidos nesta etapa
+
+### AUD-010 — Goiânia aguardava resposta genérica e opaca
+
+- Severidade original: crítica.
+- Impacto: retry longo após captcha, sem diagnóstico suficiente do endpoint aguardado.
+- Causa raiz: uso de `browserContext.waitForEvent("response")` com predicados amplos e timeout elevado.
+- Correção aplicada: as esperas por `DataActionConsultaDebitos` e `ServiceAPIConsultaDebito` agora são específicas, têm timeout configurável por etapa e emitem eventos com URL, método, status, resource type, content-type e duração.
+- Resultado: timeout de detalhe de emissão passa a ser identificado como `GOIANIA_DEBT_DETAIL_RESPONSE_TIMEOUT`; quando não há PDF e a resposta auxiliar não chega, a falha é terminal para evitar novo ciclo cego de captcha/protocolo.
+
+### AUD-011 — retenção elevada de recursos Playwright
+
+- Severidade original: crítica.
+- Impacto: acúmulo de processos Chromium e RSS alto após job terminal.
+- Causa raiz provável: browser compartilhado mantido sem política de reciclagem.
+- Correção aplicada: o worker mede processos Chromium antes/depois de cada job e recicla o browser compartilhado por `PLAYWRIGHT_BROWSER_MAX_JOBS` ou `PLAYWRIGHT_BROWSER_MAX_RSS_MIB`.
+- Resultado: teste hermético comprova fechamento do browser compartilhado por limiar de jobs; logs de cada job incluem snapshot de processos/RSS.
+
+### AUD-015 — PDF não tinha fluxo reproduzível de validação
+
+- Severidade: alta.
+- Impacto: o caminho de persistência de PDF/checksum/interception dependia do portal real.
+- Causa raiz: ausência de teste hermético de emissão final com PDF.
+- Correção aplicada: teste reproduzível valida geração/persistência de `PDF_CAPTURED`, checksum, MIME `application/pdf` e `PdfInterception` com status `SAVED`.
+- Resultado: caminho interno de armazenamento de PDF está comprovado sem depender do portal real.
+
+### AUD-016 — worker sem healthcheck operacional
+
+- Severidade: alta.
+- Impacto: Docker apenas indicava processo ativo, não prontidão operacional.
+- Causa raiz: worker era Nest application context sem endpoint local de saúde.
+- Correção aplicada: servidor HTTP interno do worker expõe heartbeat recente, status da fila, DLQ, último job e último erro; `docker-compose.yml` passa a ter healthcheck do worker.
+- Resultado: saúde do worker passa a depender de heartbeat fresco e Redis/BullMQ acessível.
+
+### AUD-017 — Dashboard, Providers e Observabilidade eram placeholders
+
+- Severidade: alta.
+- Impacto: operação não conseguia visualizar fila, providers, heartbeat e falhas recentes.
+- Causa raiz: páginas não conectadas a dados reais.
+- Correção aplicada: criada API autenticada `/api/v1/operations/summary` e componente frontend compartilhado para Dashboard, Providers e Observabilidade.
+- Resultado: UI lê consultas recentes, providers, worker heartbeat, fila, DLQ e últimas falhas. Inscrições/documentos são mascarados.
+
+### AUD-018 — seed acoplado a Docker
+
+- Severidade: média.
+- Impacto: `prisma/seed.cjs` falhava fora do container e dependia de `docker exec`.
+- Causa raiz: execução SQL via CLI Docker.
+- Correção aplicada: seed reescrito com Prisma Client idempotente.
+- Resultado: Tenant, Workspace, providers Goiânia/Aparecida e taxpayer mínimo são criados/atualizados sem exclusão de dados existentes.
+
+## Arquivos alterados
+
+- `.env.example`
+- `package.json`
+- `docker-compose.yml`
+- `prisma/seed.cjs`
+- `apps/fiscal-admin/src/app/(protected)/dashboard/page.tsx`
+- `apps/fiscal-admin/src/app/(protected)/providers/page.tsx`
+- `apps/fiscal-admin/src/app/(protected)/observabilidade/page.tsx`
+- `apps/fiscal-admin/src/components/clients-page.tsx`
+- `apps/fiscal-admin/src/components/operations-summary.tsx`
+- `apps/fiscal-gateway-api/src/modules/app.module.ts`
+- `apps/fiscal-gateway-api/src/modules/operations/operations.controller.ts`
+- `apps/fiscal-gateway-api/src/modules/operations/operations.module.ts`
+- `apps/fiscal-gateway-api/src/modules/operations/operations.service.ts`
+- `apps/fiscal-worker/src/processors/consultation.processor.ts`
+- `apps/fiscal-worker/src/services/execution/consultation-queue.service.ts`
+- `apps/fiscal-worker/src/services/worker-health-server.service.ts`
+- `apps/fiscal-worker/src/worker.module.ts`
+- `providers/goiania/src/browser/playwright-browser.service.ts`
+- `providers/goiania/src/goiania.provider.ts`
+- `providers/goiania/src/portaltributos/goiania-portaltributos-debt.service.ts`
+- `providers/goiania/src/portaltributos/goiania-scarr-emission.service.ts`
+- `tests/integration/minimum-seed.integration.test.cjs`
+- `tests/unit/goiania-portaltributos-phase17.test.cjs`
+- `docs/production_audit_report.md`
+
+Também permanecem neste branch as correções da auditoria estrutural anterior que formam a base desta prontidão parcial.
+
+## Evidências dos testes
+
+- `pnpm lint`: aprovado.
+- `pnpm typecheck`: aprovado.
+- `pnpm build`: aprovado.
+- `pnpm test`: aprovado; 40 unitários, 9 integrações + 1 live skip, 5 E2E + 1 timing skip.
+- `pnpm run test:unit`: 40/40 aprovados, incluindo:
+  - persistência hermética de PDF Goiânia com checksum/interception;
+  - reciclagem do browser Playwright por limiar de jobs.
+- `docker compose build worker api frontend --no-cache`: aprovado.
+- `docker compose up -d`: aprovado.
+- `docker compose ps`: API, frontend, worker, PostgreSQL e Redis saudáveis.
+- `curl /health`: HTTP 200, `{"status":"ok","service":"fiscal-gateway-api"}`.
+- `curl /ready`: HTTP 200, PostgreSQL/Redis/BullMQ `up`.
+- Worker health interno: HTTP 200, heartbeat fresco, fila principal vazia e DLQ visível.
+- `docker stats --no-stream`: worker em ~201 MiB logo após subida, sem Chromium acumulado em idle.
+- Logs `api`/`worker`: nenhum fatal/error/unhandled/panic encontrado na janela validada.
+- Teste de seed mínimo: valida Tenant, Workspace e providers `goiania`/`aparecida` ativos.
+- PDF reproduzível: validado em mock hermético, sem acionar portal real.
+- API operacional `/api/v1/operations/summary`: validada com autenticação real; retornou providers, worker saudável, consultas recentes e inscrições mascaradas.
+
+## Riscos remanescentes
+
+- Fluxo real de Goiânia ainda exige nova execução controlada contra o portal para comprovar PDF real em janela estável.
+- O endpoint `ServiceAPIConsultaDebito` foi mapeado e instrumentado, mas sua indisponibilidade/ausência no portal real ainda pode bloquear emissão.
+- A reciclagem por RSS/jobs mitiga acúmulo de Chromium; ainda é recomendável observar RSS por várias horas em produção controlada.
+- Worker healthcheck Docker validado como saudável na imagem final.
+- Frontend operacional é leitura mínima, ainda sem drill-down completo de HAR/screenshots/traces na própria tela.
+
+## Recomendação de prontidão
+
+**PARTIALLY_READY** — pronto para nova homologação controlada com poucos clientes autorizados, monitoramento de RSS/Chromium e validação real do portal Goiânia. Ainda não é `PRODUCTION_READY` porque a emissão/PDF real de Goiânia precisa ser reconfirmada externamente.

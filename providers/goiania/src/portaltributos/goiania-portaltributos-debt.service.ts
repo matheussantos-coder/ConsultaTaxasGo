@@ -1,10 +1,12 @@
 import { Inject, Injectable } from "@nestjs/common";
 import {
+  BlockedProviderError,
   EXECUTION_EVENT_TYPES,
   PROTOCOL_STEP_KINDS,
   PROVIDER_RUNTIME_TOKEN,
   ProviderExecutionContext,
-  ProviderRuntimeBridge
+  ProviderRuntimeBridge,
+  TimeoutProviderError
 } from "@fiscal/shared";
 import { BrowserContext, Response } from "playwright";
 
@@ -46,17 +48,29 @@ export class GoianiaPortalTributosDebtService {
     private readonly runtime: ProviderRuntimeBridge
   ) {}
 
-  waitForDebtsResponse(browserContext: BrowserContext) {
-    return browserContext.waitForEvent("response", {
-      predicate: (response) => response.url().includes("DataActionConsultaDebitos"),
-      timeout: 120000
+  waitForDebtsResponse(
+    browserContext: BrowserContext,
+    context?: ProviderExecutionContext
+  ) {
+    return this.waitForPortalResponse(browserContext, {
+      context,
+      stage: "debts-list",
+      targetUrlPart: "DataActionConsultaDebitos",
+      timeoutMs: this.readPositiveNumber(process.env.GOIANIA_DEBTS_RESPONSE_TIMEOUT_MS, 45_000),
+      terminalOnTimeout: false
     });
   }
 
-  waitForDebtDetailResponse(browserContext: BrowserContext) {
-    return browserContext.waitForEvent("response", {
-      predicate: (response) => response.url().includes("ServiceAPIConsultaDebito"),
-      timeout: 120000
+  waitForDebtDetailResponse(
+    browserContext: BrowserContext,
+    context?: ProviderExecutionContext
+  ) {
+    return this.waitForPortalResponse(browserContext, {
+      context,
+      stage: "debt-detail",
+      targetUrlPart: "ServiceAPIConsultaDebito",
+      timeoutMs: this.readPositiveNumber(process.env.GOIANIA_DEBT_DETAIL_RESPONSE_TIMEOUT_MS, 30_000),
+      terminalOnTimeout: true
     });
   }
 
@@ -150,5 +164,96 @@ export class GoianiaPortalTributosDebtService {
     return Object.fromEntries(
       Object.entries(headers).filter(([key]) => !/cookie|authorization/i.test(key))
     );
+  }
+
+  private waitForPortalResponse(
+    browserContext: BrowserContext,
+    input: {
+      context?: ProviderExecutionContext;
+      stage: string;
+      targetUrlPart: string;
+      timeoutMs: number;
+      terminalOnTimeout: boolean;
+    }
+  ) {
+    const startedAt = Date.now();
+
+    return new Promise<Response>((resolve, reject) => {
+      let completed = false;
+      const timer = setTimeout(() => {
+        if (completed) {
+          return;
+        }
+
+        completed = true;
+        browserContext.off("response", handler);
+        const durationMs = Date.now() - startedAt;
+        void this.emitPortalResponseEvent(input.context, {
+          stage: input.stage,
+          matched: false,
+          durationMs,
+          timeoutMs: input.timeoutMs,
+          error: "RESPONSE_TIMEOUT",
+          targetUrlPart: input.targetUrlPart
+        });
+        const message = `GOIANIA_${input.stage.toUpperCase().replace(/-/g, "_")}_RESPONSE_TIMEOUT: ${input.targetUrlPart} not received within ${input.timeoutMs}ms`;
+        reject(input.terminalOnTimeout ? new BlockedProviderError(message) : new TimeoutProviderError(message));
+      }, input.timeoutMs);
+
+      const handler = (response: Response) => {
+        const request = response.request();
+        const url = response.url();
+        const isRelevant = url.includes(input.targetUrlPart) || /PortalTributos|ServiceAPI|DataAction/i.test(url);
+
+        if (isRelevant) {
+          void this.emitPortalResponseEvent(input.context, {
+            stage: input.stage,
+            matched: url.includes(input.targetUrlPart),
+            url,
+            method: request.method(),
+            status: response.status(),
+            resourceType: request.resourceType(),
+            contentType: response.headers()["content-type"] ?? null,
+            durationMs: Date.now() - startedAt,
+            targetUrlPart: input.targetUrlPart
+          });
+        }
+
+        if (!url.includes(input.targetUrlPart) || completed) {
+          return;
+        }
+
+        completed = true;
+        clearTimeout(timer);
+        browserContext.off("response", handler);
+        resolve(response);
+      };
+
+      browserContext.on("response", handler);
+    });
+  }
+
+  private async emitPortalResponseEvent(
+    context: ProviderExecutionContext | undefined,
+    metadata: Record<string, unknown>
+  ) {
+    if (!context) {
+      return;
+    }
+
+    await this.runtime.emitEvent(context, {
+      type: EXECUTION_EVENT_TYPES.PROTOCOL_STEP_CAPTURED,
+      level: metadata.error ? "ERROR" : "INFO",
+      message: "PortalTributos response observed",
+      metadata: {
+        executionStage: "goiania_response_wait",
+        ...metadata
+      }
+    });
+  }
+
+  private readPositiveNumber(raw: string | undefined, fallback: number) {
+    const value = Number(raw ?? "");
+    return Number.isFinite(value) && value > 0 ? value : fallback;
   }
 }

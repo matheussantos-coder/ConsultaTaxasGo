@@ -6,7 +6,7 @@ import { ConsultationProcessor } from "./processors/consultation.processor";
 
 async function bootstrap() {
   const app = await NestFactory.createApplicationContext(WorkerModule, {
-    bufferLogs: true
+    bufferLogs: false
   });
   const logger = new Logger("bootstrap");
   logger.log("Worker context initialized");

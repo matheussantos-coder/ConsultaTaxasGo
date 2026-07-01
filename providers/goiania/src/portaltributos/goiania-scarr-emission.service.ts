@@ -2,6 +2,7 @@ import { createHash } from "crypto";
 import { Buffer } from "node:buffer";
 import { Inject, Injectable } from "@nestjs/common";
 import {
+  BlockedProviderError,
   CONSULTATION_EVIDENCE_TYPES,
   EXECUTION_EVENT_TYPES,
   PROTOCOL_STEP_KINDS,
@@ -77,10 +78,7 @@ export class GoianiaScarrEmissionService {
         pdfError: null
       };
     }
-    const detailResponsePromise = page.context().waitForEvent("response", {
-      predicate: (response) => response.url().includes("ServiceAPIConsultaDebito"),
-      timeout: 20000
-    }).catch(() => null);
+    const detailResponsePromise = this.waitForDebtDetailResponse(context, page);
     const cookiesBeforeEmission = this.maskCookies(await page.context().cookies());
     const emissionResult = await this.navigation.triggerFirstEmissionAction(page);
     const activePage = emissionResult.popupDetected
@@ -305,15 +303,88 @@ export class GoianiaScarrEmissionService {
       });
     }
 
+    const detailResponseOutcome = await detailResponsePromise;
+    if (detailResponseOutcome.error && finalArtifactType !== "PDF") {
+      throw detailResponseOutcome.error;
+    }
+
     return {
       emissionResult,
       activePage,
-      detailResponse: await detailResponsePromise,
+      detailResponse: detailResponseOutcome.response,
       contentType,
       selectedDebt,
       finalArtifactType,
       pdfError
     };
+  }
+
+  private waitForDebtDetailResponse(context: ProviderExecutionContext, page: Page) {
+    const browserContext = page.context();
+    const targetUrlPart = "ServiceAPIConsultaDebito";
+    const timeoutMs = this.readPositiveNumber(process.env.GOIANIA_DEBT_DETAIL_RESPONSE_TIMEOUT_MS, 30_000);
+    const startedAt = Date.now();
+
+    return new Promise<{ response: Response | null; error: Error | null }>((resolve) => {
+      let completed = false;
+      const timer = setTimeout(() => {
+        if (completed) {
+          return;
+        }
+
+        completed = true;
+        browserContext.off("response", handler);
+        void this.emitResponseWaitEvent(context, {
+          stage: "debt-detail",
+          matched: false,
+          timeoutMs,
+          durationMs: Date.now() - startedAt,
+          targetUrlPart,
+          error: "RESPONSE_TIMEOUT"
+        });
+        resolve({
+          response: null,
+          error: new BlockedProviderError(
+            `GOIANIA_DEBT_DETAIL_RESPONSE_TIMEOUT: ${targetUrlPart} not received within ${timeoutMs}ms after emission action`
+          )
+        });
+      }, timeoutMs);
+
+      const handler = (response: Response) => {
+        const request = response.request();
+        const url = response.url();
+        const matched = url.includes(targetUrlPart);
+        const relevant = matched || /PortalTributos|ServiceAPI|DataAction|scarr/i.test(url);
+
+        if (relevant) {
+          void this.emitResponseWaitEvent(context, {
+            stage: "debt-detail",
+            matched,
+            url,
+            method: request.method(),
+            status: response.status(),
+            resourceType: request.resourceType(),
+            contentType: response.headers()["content-type"] ?? null,
+            durationMs: Date.now() - startedAt,
+            targetUrlPart
+          });
+        }
+
+        if (!matched || completed) {
+          return;
+        }
+
+        completed = true;
+        clearTimeout(timer);
+        browserContext.off("response", handler);
+        resolve({
+          response,
+          error: null
+        });
+      };
+
+      browserContext.on("response", handler);
+    });
   }
 
   private captureNativePdf(page: Page) {
@@ -367,6 +438,21 @@ export class GoianiaScarrEmissionService {
         browserContext.off("response", handler);
       }
     };
+  }
+
+  private async emitResponseWaitEvent(
+    context: ProviderExecutionContext,
+    metadata: Record<string, unknown>
+  ) {
+    await this.runtime.emitEvent(context, {
+      type: EXECUTION_EVENT_TYPES.PROTOCOL_STEP_CAPTURED,
+      level: metadata.error ? "ERROR" : "INFO",
+      message: "PortalTributos emission response observed",
+      metadata: {
+        executionStage: "goiania_emission_response_wait",
+        ...metadata
+      }
+    });
   }
 
   private async tryGeneratePdfFromHtml(page: Page, html: string) {
@@ -449,5 +535,10 @@ export class GoianiaScarrEmissionService {
     }
 
     return `${value.slice(0, 3)}***${value.slice(-3)}`;
+  }
+
+  private readPositiveNumber(raw: string | undefined, fallback: number) {
+    const value = Number(raw ?? "");
+    return Number.isFinite(value) && value > 0 ? value : fallback;
   }
 }

@@ -6,6 +6,7 @@ import { ConsultationsModule } from "./consultations/consultations.module";
 import { EmailModule } from "./email/email.module";
 import { HealthModule } from "./health/health.module";
 import { ObservabilityModule } from "./observability/observability.module";
+import { OperationsModule } from "./operations/operations.module";
 import { PrismaModule } from "./prisma/prisma.module";
 import { ProvidersModule } from "./providers/providers.module";
 import { QueueModule } from "./queue/queue.module";
@@ -21,6 +22,7 @@ import { HttpExceptionFilter } from "./observability/http-exception.filter";
     AuthModule,
     QueueModule,
     HealthModule,
+    OperationsModule,
     ProvidersModule,
     ConsultationsModule,
     ClientsModule,

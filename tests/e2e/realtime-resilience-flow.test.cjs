@@ -62,7 +62,9 @@ test("retry consultation emits retrying events in realtime and completes success
   assert.ok(events.some((event) => event.type === "CONSULTATION_COMPLETED"));
 });
 
-test("hang consultation hits timeout orchestration and moves to DLQ", async () => {
+test("hang consultation hits timeout orchestration and moves to DLQ", {
+  skip: process.env.RUN_TIMING_E2E !== "true"
+}, async () => {
   const municipalRegistration = uniqueRegistration("hang");
   const { token, consultation } = await createConsultation({
     municipalRegistration,

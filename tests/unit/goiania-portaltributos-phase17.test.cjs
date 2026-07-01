@@ -1,11 +1,13 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
+const { EventEmitter } = require("node:events");
 
 const {
   GoianiaDuamKeyService,
   GoianiaFlowModeService,
   GoianiaCaptchaSitekeyService,
-  GoianiaScarrEmissionService
+  GoianiaScarrEmissionService,
+  PlaywrightBrowserService
 } = require("../../providers/goiania/dist/index.js");
 
 function createRuntimeStub() {
@@ -41,6 +43,9 @@ function createRuntimeStub() {
       };
     },
     async recordMetric() {
+      return;
+    },
+    async persistProtocolStep() {
       return;
     }
   };
@@ -114,9 +119,23 @@ test("GoianiaScarrEmissionService persists final DUAM HTML evidence", async () =
     runtime,
     {
       async triggerFirstEmissionAction() {
+        setImmediate(() => {
+          page.context().emit("response", createResponse({
+            url: "https://tributos.goiania.go.gov.br/ServiceAPIConsultaDebito",
+            body: JSON.stringify({ data: { Debito: { DebitoCodigo: "1" } } }),
+            contentType: "application/json"
+          }));
+        });
         return {
           triggered: true,
           popupDetected: false
+        };
+      },
+      async selectFirstEnabledDebt() {
+        return {
+          rubrica: 2119,
+          year: 2026,
+          installment: 1
         };
       }
     },
@@ -134,17 +153,21 @@ test("GoianiaScarrEmissionService persists final DUAM HTML evidence", async () =
   );
 
   const page = {
+    _context: new EventEmitter(),
     context() {
-      return {
-        pages() {
-          return [page];
+      page._context.pages = () => [page];
+      page._context.cookies = async () => [];
+      page._context.newPage = async () => ({
+        async setContent() {},
+        async pdf() {
+          throw new Error("pdf unavailable");
         },
-        waitForEvent() {
-          return Promise.reject(new Error("no response"));
-        }
-      };
+        async close() {}
+      });
+      return page._context;
     },
     async waitForLoadState() {},
+    async waitForTimeout() {},
     async evaluate() {
       return "text/html";
     },
@@ -166,3 +189,131 @@ test("GoianiaScarrEmissionService persists final DUAM HTML evidence", async () =
   assert.equal(runtime.evidences.some((entry) => entry.evidenceType === "HTML_DUAM_CAPTURED"), true);
   assert.equal(runtime.events.some((entry) => entry.type === "HTML_DUAM_CAPTURED"), true);
 });
+
+test("GoianiaScarrEmissionService persists reproducible PDF evidence with checksum", async () => {
+  const runtime = createRuntimeStub();
+  const pdfBuffer = Buffer.from("%PDF-1.7\nfixture\n%%EOF");
+  const page = {
+    _context: new EventEmitter(),
+    context() {
+      page._context.pages = () => [page];
+      page._context.cookies = async () => [];
+      page._context.newPage = async () => ({
+        async setContent() {},
+        async pdf() {
+          return pdfBuffer;
+        },
+        async close() {}
+      });
+      return page._context;
+    },
+    async waitForLoadState() {},
+    async waitForTimeout() {},
+    async evaluate() {
+      return "text/html";
+    },
+    async content() {
+      return "<html><title>DUAM</title></html>";
+    },
+    async pdf() {
+      return pdfBuffer;
+    },
+    url() {
+      return "https://www11.goiania.go.gov.br/sistemas/scarr/asp/scarr32010s2.asp?chave=abc";
+    }
+  };
+  const service = new GoianiaScarrEmissionService(
+    runtime,
+    {
+      async triggerFirstEmissionAction() {
+        setImmediate(() => {
+          page.context().emit("response", createResponse({
+            url: "https://tributos.goiania.go.gov.br/ServiceAPIConsultaDebito",
+            body: JSON.stringify({ data: { Debito: { DebitoCodigo: "1" } } }),
+            contentType: "application/json"
+          }));
+        });
+        return {
+          triggered: true,
+          popupDetected: false
+        };
+      },
+      async selectFirstEnabledDebt() {
+        return {
+          rubrica: 2119,
+          year: 2026,
+          installment: 1
+        };
+      }
+    },
+    {
+      async captureScreenshot() {},
+      async persistArtifact(ctx, input) {
+        return runtime.persistEvidence(ctx, input);
+      }
+    },
+    {
+      async pdfCaptured() {}
+    }
+  );
+
+  const result = await service.emitFirstDuam(context, page, {
+    duamKey: "abc",
+    allowRealEmission: true,
+    allowRealPdfCapture: true
+  });
+
+  const pdfEvidence = runtime.evidences.find((entry) => entry.evidenceType === "PDF_CAPTURED");
+  assert.equal(result.finalArtifactType, "PDF");
+  assert.ok(pdfEvidence);
+  assert.equal(pdfEvidence.mimeType, "application/pdf");
+  assert.equal(typeof pdfEvidence.metadata.checksum, "string");
+  assert.equal(runtime.pdfs.some((entry) => entry.status === "SAVED"), true);
+});
+
+test("PlaywrightBrowserService recycles shared browser by job threshold", async () => {
+  const service = new PlaywrightBrowserService();
+  let closed = false;
+  process.env.PLAYWRIGHT_BROWSER_MAX_JOBS = "1";
+  service.browserPromises.set("headless", Promise.resolve({
+    async close() {
+      closed = true;
+    }
+  }));
+
+  const result = await service.recycleSharedBrowserIfNeeded("unit-test");
+
+  assert.equal(result.recycled, true);
+  assert.equal(closed, true);
+  assert.equal(service.browserPromises.size, 0);
+  delete process.env.PLAYWRIGHT_BROWSER_MAX_JOBS;
+});
+
+function createResponse(input) {
+  return {
+    url() {
+      return input.url;
+    },
+    status() {
+      return input.status ?? 200;
+    },
+    headers() {
+      return {
+        "content-type": input.contentType
+      };
+    },
+    request() {
+      return {
+        method() {
+          return input.method ?? "POST";
+        },
+        resourceType() {
+          return "xhr";
+        }
+      };
+    },
+    async body() {
+      return Buffer.from(input.body);
+    }
+  };
+}

@@ -26,6 +26,7 @@ import { ProviderSessionsService } from "./services/persistence/provider-session
 import { EvidenceCleanupService } from "./services/providers/evidence-cleanup.service";
 import { ReverseEngineeringPersistenceService } from "./services/persistence/reverse-engineering-persistence.service";
 import { CaptchaSolverPersistenceService } from "./services/persistence/captcha-solver-persistence.service";
+import { WorkerHealthServerService } from "./services/worker-health-server.service";
 
 @Global()
 @Module({
@@ -45,6 +46,7 @@ import { CaptchaSolverPersistenceService } from "./services/persistence/captcha-
     ExecutionTimeoutManagerService,
     WorkerIdentityService,
     WorkerHeartbeatService,
+    WorkerHealthServerService,
     StaleConsultationRecoveryService,
     RealtimePublisherService,
     ConsultationEvidencePersistenceService,

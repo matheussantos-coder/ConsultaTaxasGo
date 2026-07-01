@@ -9,6 +9,7 @@ export function SessionBootstrap({ children }: { children: React.ReactNode }) {
   const token = useAuthStore((state) => state.token);
   const setSession = useAuthStore((state) => state.setSession);
   const [loading, setLoading] = useState(!token);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     if (token) {
@@ -22,6 +23,7 @@ export function SessionBootstrap({ children }: { children: React.ReactNode }) {
     }
 
     const bootstrap = async () => {
+      setError(null);
       const response = await fetch(`${apiBaseUrl}/api/v1/auth/token`, {
         method: "POST",
         headers: {
@@ -35,6 +37,10 @@ export function SessionBootstrap({ children }: { children: React.ReactNode }) {
           roles: ["ADMIN"]
         })
       });
+
+      if (!response.ok) {
+        throw new Error(`Falha ao preparar sessao administrativa (${response.status}).`);
+      }
 
       const payload = (await response.json()) as {
         accessToken: string;
@@ -50,7 +56,8 @@ export function SessionBootstrap({ children }: { children: React.ReactNode }) {
       setLoading(false);
     };
 
-    void bootstrap().catch(() => {
+    void bootstrap().catch((bootstrapError) => {
+      setError(bootstrapError instanceof Error ? bootstrapError.message : "Falha ao preparar sessao administrativa.");
       setLoading(false);
     });
   }, [setSession, token]);
@@ -59,6 +66,14 @@ export function SessionBootstrap({ children }: { children: React.ReactNode }) {
     return (
       <div className="flex min-h-[320px] items-center justify-center rounded-[2rem] border border-ink/10 bg-white/70 p-6 text-sm text-ink/70">
         Preparando sessao administrativa...
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div role="alert" className="flex min-h-[320px] items-center justify-center rounded-[2rem] border border-red-200 bg-red-50 p-6 text-sm text-red-800">
+        {error}
       </div>
     );
   }

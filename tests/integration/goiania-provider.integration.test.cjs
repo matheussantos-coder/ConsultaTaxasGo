@@ -8,7 +8,9 @@ const {
   waitForConsultation
 } = require("../helpers/fase02-test-utils.cjs");
 
-test("real Goiânia provider detects captcha, blocks execution and persists evidences", async () => {
+test("real Goiânia provider detects captcha, blocks execution and persists evidences", {
+  skip: process.env.RUN_LIVE_INTEGRATION !== "true"
+}, async () => {
   const municipalRegistration = "10404401360133";
   const { token, consultation } = await createConsultation({
     municipalRegistration,

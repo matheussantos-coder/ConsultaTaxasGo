@@ -130,7 +130,7 @@ export function ClientsPage() {
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <p className="text-lg font-semibold">{client.name}</p>
-                <p className="text-sm text-ink/70">{client.documentType} {client.document}</p>
+                <p className="text-sm text-ink/70">{client.documentType} {maskDocument(client.document)}</p>
               </div>
               <span className="rounded-full bg-shell px-3 py-1 text-xs text-ink/60">{client.status}</span>
             </div>
@@ -149,4 +149,13 @@ export function ClientsPage() {
       </div>
     </section>
   );
+}
+
+function maskDocument(value: string) {
+  const digits = value.replace(/\D/g, "");
+  if (digits.length <= 4) {
+    return "****";
+  }
+
+  return `${digits.slice(0, 2)}***${digits.slice(-2)}`;
 }

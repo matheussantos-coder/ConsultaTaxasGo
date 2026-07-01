@@ -10,12 +10,21 @@ export class EvidenceCleanupService implements OnModuleInit, OnModuleDestroy {
   private readonly retentionHours = Number(
     process.env.EVIDENCE_RETENTION_HOURS ?? DEFAULT_EVIDENCE_RETENTION_HOURS
   );
+  private readonly cleanupEnabled =
+    (process.env.EVIDENCE_CLEANUP_ENABLED ?? "false").trim().toLowerCase() === "true";
 
   constructor(private readonly prisma: PrismaService) {}
 
   onModuleInit() {
+    if (!this.cleanupEnabled) {
+      this.logger.warn("Evidence cleanup is disabled; set EVIDENCE_CLEANUP_ENABLED=true to opt in");
+      return;
+    }
+
     this.interval = setInterval(() => {
-      void this.cleanup();
+      void this.cleanup().catch((error) => {
+        this.logger.error("Evidence cleanup failed", error instanceof Error ? error.stack : String(error));
+      });
     }, 60 * 60 * 1000);
   }
 

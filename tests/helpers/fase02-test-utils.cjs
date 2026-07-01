@@ -1,6 +1,16 @@
 const { spawnSync } = require("node:child_process");
 const assert = require("node:assert/strict");
 
+if (typeof process.loadEnvFile === "function") {
+  try {
+    process.loadEnvFile();
+  } catch (error) {
+    if (error?.code !== "ENOENT") {
+      throw error;
+    }
+  }
+}
+
 const API_BASE_URL = process.env.API_BASE_URL ?? "http://localhost:3001";
 const DEMO_PRINCIPAL = {
   sub: "fase02-test-user",
@@ -53,10 +63,26 @@ async function fetchText(path, options = {}) {
 }
 
 async function createDemoToken() {
-  const response = await fetchJson("/api/v1/auth/token", {
-    method: "POST",
-    body: JSON.stringify(DEMO_PRINCIPAL)
-  });
+  let response;
+
+  try {
+    response = await fetchJson("/api/v1/auth/token", {
+      method: "POST",
+      body: JSON.stringify(DEMO_PRINCIPAL)
+    });
+  } catch (error) {
+    if (error?.status !== 401) {
+      throw error;
+    }
+
+    const username = process.env.ADMIN_AUTH_USERNAME;
+    const password = process.env.ADMIN_AUTH_PASSWORD;
+    assert.ok(username && password, "Admin credentials are required when demo auth is disabled");
+    response = await fetchJson("/api/v1/auth/login", {
+      method: "POST",
+      body: JSON.stringify({ username, password })
+    });
+  }
 
   assert.ok(response.accessToken, "Expected demo token to be returned");
   return response.accessToken;

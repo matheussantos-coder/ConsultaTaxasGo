@@ -73,6 +73,10 @@ export class ConsultationQueueService implements OnModuleDestroy {
     return this.dlq;
   }
 
+  getQueue() {
+    return this.queue;
+  }
+
   async onModuleDestroy() {
     await this.queue.close();
     await this.dlq.close();

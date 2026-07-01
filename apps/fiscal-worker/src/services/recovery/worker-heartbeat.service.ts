@@ -17,10 +17,14 @@ export class WorkerHeartbeatService implements OnModuleInit, OnModuleDestroy {
 
   onModuleInit() {
     this.interval = setInterval(() => {
-      void this.beat();
+      void this.beat().catch((error) => {
+        this.logger.error("Worker heartbeat failed", error instanceof Error ? error.stack : String(error));
+      });
     }, WORKER_HEARTBEAT_INTERVAL_MS);
 
-    void this.beat();
+    void this.beat().catch((error) => {
+      this.logger.error("Initial worker heartbeat failed", error instanceof Error ? error.stack : String(error));
+    });
   }
 
   async beat() {

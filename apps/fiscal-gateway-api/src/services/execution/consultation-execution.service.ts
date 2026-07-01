@@ -77,23 +77,33 @@ export class ConsultationExecutionService {
       throw new ConflictException("An active consultation already exists for this registration and provider");
     }
 
-    const consultation = await this.prisma.consultation.create({
-      data: {
-        tenantId: context.tenantId,
-        workspaceId: context.workspaceId,
-        providerId: provider.id,
-        correlationId: context.correlationId,
-        municipalRegistration: dto.municipalRegistration,
-        status: ConsultationStatus.QUEUED,
-        maxRetries: MAX_CONSULTATION_RETRIES,
-        metadata: consultationMetadata
-      },
-      include: {
-        provider: true,
-        normalizedDebts: true,
-        executionEvents: true
+    let consultation;
+
+    try {
+      consultation = await this.prisma.consultation.create({
+        data: {
+          tenantId: context.tenantId,
+          workspaceId: context.workspaceId,
+          providerId: provider.id,
+          correlationId: context.correlationId,
+          municipalRegistration: dto.municipalRegistration,
+          status: ConsultationStatus.QUEUED,
+          maxRetries: MAX_CONSULTATION_RETRIES,
+          metadata: consultationMetadata
+        },
+        include: {
+          provider: true,
+          normalizedDebts: true,
+          executionEvents: true
+        }
+      });
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+        throw new ConflictException("An active consultation already exists for this registration and provider");
       }
-    });
+
+      throw error;
+    }
 
     await this.executionEvents.create({
       consultationId: consultation.id,

@@ -20,7 +20,9 @@ export class StaleConsultationRecoveryService implements OnModuleInit, OnModuleD
 
   onModuleInit() {
     this.interval = setInterval(() => {
-      void this.recover();
+      void this.recover().catch((error) => {
+        this.logger.error("Stale consultation recovery failed", error instanceof Error ? error.stack : String(error));
+      });
     }, 15000);
   }
 

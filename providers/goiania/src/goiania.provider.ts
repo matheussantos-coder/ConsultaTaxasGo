@@ -518,7 +518,7 @@ export class GoianiaProvider implements MunicipalProvider, OnModuleInit {
       });
       debtsPayload = await this.portalTributosDebtService.captureDebtsResponse(
         context,
-        submitResult.debtsResponse ?? await this.portalTributosDebtService.waitForDebtsResponse(browser.context)
+        submitResult.debtsResponse ?? await this.portalTributosDebtService.waitForDebtsResponse(browser.context, context)
       );
       executionMetadata.portalTributosDebts = debtsPayload.responseJson;
       executionMetadata.portalTributosDebtsRequest = debtsPayload.requestJson;

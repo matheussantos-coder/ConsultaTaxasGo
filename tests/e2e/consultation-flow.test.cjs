@@ -100,10 +100,17 @@ test("automatic captcha flow can fail over between providers without manual inte
     retriesUsed: 1,
     solveStatus: "TOKEN_RECEIVED"
   });
+  const extensionFallback = {
+    id: "nopecha_extension",
+    isConfigured: () => false,
+    solveRecaptcha: async () => {
+      throw new Error("NopeCHA extension fixture must not be selected in this scenario");
+    }
+  };
 
   const orchestrator = new CaptchaOrchestratorService(
     new CaptchaProviderSelectorService(),
-    new CaptchaProviderRegistryService(primary, fallback),
+    new CaptchaProviderRegistryService(primary, fallback, extensionFallback),
     new GoianiaCaptchaEventsService(runtime),
     new CaptchaProviderMetricsService(runtime)
   );

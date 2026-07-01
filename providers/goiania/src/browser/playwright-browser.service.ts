@@ -1,8 +1,12 @@
 import { mkdir, mkdtemp, rm } from "fs/promises";
+import { execFile } from "child_process";
 import { join, resolve } from "path";
 import { tmpdir } from "os";
 import { Injectable, OnModuleDestroy } from "@nestjs/common";
 import { Browser, BrowserContext, BrowserContextOptions, chromium } from "playwright";
+import { promisify } from "util";
+
+const execFileAsync = promisify(execFile);
 
 interface BrowserArtifactOptions {
   harPath?: string;
@@ -26,6 +30,7 @@ interface BrowserExtensionLaunchOptions extends BrowserLaunchOptions {
 @Injectable()
 export class PlaywrightBrowserService implements OnModuleDestroy {
   private readonly browserPromises = new Map<string, Promise<Browser>>();
+  private completedJobsSinceRecycle = 0;
 
   async createContext(
     storageState?: Record<string, unknown>,
@@ -155,11 +160,96 @@ export class PlaywrightBrowserService implements OnModuleDestroy {
   }
 
   async onModuleDestroy() {
+    await this.closeSharedBrowsers();
+    this.browserPromises.clear();
+  }
+
+  async measureChromiumProcesses() {
+    try {
+      const { stdout } = await execFileAsync("ps", ["-eo", "pid=,rss=,comm=,args="], {
+        timeout: 5000,
+        maxBuffer: 1024 * 1024
+      });
+      const processes = stdout
+        .split("\n")
+        .map((line) => line.trim())
+        .filter((line) => /chrom(e|ium)|chrome-headless|playwright/i.test(line))
+        .map((line) => {
+          const match = /^(\d+)\s+(\d+)\s+(\S+)\s+(.*)$/.exec(line);
+          if (!match) {
+            return null;
+          }
+
+          return {
+            pid: Number(match[1]),
+            rssKb: Number(match[2]),
+            command: match[3],
+            args: match[4]
+          };
+        })
+        .filter((process): process is { pid: number; rssKb: number; command: string; args: string } => Boolean(process));
+      const totalRssKb = processes.reduce((sum, process) => sum + process.rssKb, 0);
+
+      return {
+        count: processes.length,
+        totalRssKb,
+        totalRssMiB: Math.round(totalRssKb / 1024),
+        processes: processes.map((process) => ({
+          pid: process.pid,
+          rssKb: process.rssKb,
+          command: process.command
+        }))
+      };
+    } catch (error) {
+      return {
+        count: -1,
+        totalRssKb: -1,
+        totalRssMiB: -1,
+        processes: [],
+        error: error instanceof Error ? error.message : String(error)
+      };
+    }
+  }
+
+  async recycleSharedBrowserIfNeeded(reason: string) {
+    this.completedJobsSinceRecycle += 1;
+    const snapshot = await this.measureChromiumProcesses();
+    const maxJobs = readPositiveInteger(process.env.PLAYWRIGHT_BROWSER_MAX_JOBS, 1);
+    const maxRssMiB = readPositiveInteger(process.env.PLAYWRIGHT_BROWSER_MAX_RSS_MIB, 768);
+    const shouldRecycle =
+      this.completedJobsSinceRecycle >= maxJobs ||
+      (snapshot.totalRssMiB >= 0 && snapshot.totalRssMiB >= maxRssMiB);
+
+    if (!shouldRecycle) {
+      return {
+        recycled: false,
+        reason,
+        maxJobs,
+        maxRssMiB,
+        jobsSinceRecycle: this.completedJobsSinceRecycle,
+        snapshot
+      };
+    }
+
+    await this.closeSharedBrowsers();
+    this.browserPromises.clear();
+    this.completedJobsSinceRecycle = 0;
+
+    return {
+      recycled: true,
+      reason,
+      maxJobs,
+      maxRssMiB,
+      jobsSinceRecycle: maxJobs,
+      snapshot
+    };
+  }
+
+  private async closeSharedBrowsers() {
     for (const browserPromise of this.browserPromises.values()) {
       const browser = await browserPromise;
-      await browser.close();
+      await browser.close().catch(() => undefined);
     }
-    this.browserPromises.clear();
   }
 
   private async createPersistentHeadfulContext(
@@ -299,6 +389,11 @@ export class PlaywrightBrowserService implements OnModuleDestroy {
       await page.close();
     }
   }
+}
+
+function readPositiveInteger(raw: string | undefined, fallback: number) {
+  const value = Number(raw ?? "");
+  return Number.isInteger(value) && value > 0 ? value : fallback;
 }
 
 function headlessViewport(launchOptions?: BrowserLaunchOptions) {
