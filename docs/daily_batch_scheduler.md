@@ -180,8 +180,10 @@ docker compose logs api | grep "Daily batch summary email"
 
 - Scheduler diário habilitado em produção para `0 9 * * *` com timezone `America/Sao_Paulo`.
 - Resumo operacional real habilitado para `wesley.rodrigues@imobi.tech` e `matheus.santos@imobi.tech`.
-- `EMAIL_TEST_MODE=false` e `EMAIL_ALLOW_REAL_RECIPIENTS=true` liberam somente o resumo operacional.
-- Envio real para clientes permanece bloqueado por escopo separado: `CLIENT_EMAIL_SENDING_ENABLED=false`, `CLIENT_EMAIL_ALLOW_REAL_RECIPIENTS=false`, `CLIENT_EMAIL_DRY_RUN=true`.
+- `EMAIL_TEST_MODE=false` e `EMAIL_ALLOW_REAL_RECIPIENTS=true` liberam o envio real operacional.
+- Após validação humana dos 164 cadastros aptos, o envio real para clientes foi liberado por escopo separado: `CLIENT_EMAIL_SENDING_ENABLED=true`, `CLIENT_EMAIL_ALLOW_REAL_RECIPIENTS=true`, `CLIENT_EMAIL_DRY_RUN=false`.
 - `DAILY_BATCH_MAX_CLIENTS_PER_CITY=0` em operação normal significa sem limite artificial no lote diário; valores positivos devem ser usados apenas em teste manual controlado e revertidos antes da janela diária.
 - Um resumo operacional real foi enviado em 2026-07-02T00:21:47Z, status `SENT`, provedor `locaweb`, para Wesley e Matheus.
 - O teste manual controlado validou isolamento de falha por item, mas foi encerrado operacionalmente após expansão indevida do lote ao restaurar o limite. O lote manual ficou registrado como `COMPLETED_WITH_ERRORS`; jobs remanescentes foram removidos da fila e itens não executados foram marcados como `SKIPPED` com motivo operacional.
+- A liberação final foi aplicada em 2026-07-02T01:06:41Z. O resumo operacional final foi enviado para Wesley e Matheus, status `SENT`, provedor `locaweb`, `providerMessageId=143`, confirmando scheduler ativo, envio real para clientes liberado, 164 clientes aptos e serviços saudáveis.
+- Nenhum lote geral manual foi disparado na liberação final; a próxima execução geral deve ocorrer automaticamente às 09:00 `America/Sao_Paulo`.

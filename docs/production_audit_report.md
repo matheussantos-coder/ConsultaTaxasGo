@@ -255,3 +255,16 @@ curl http://localhost:3001/ready
 - Resumo operacional real enviado em 2026-07-02T00:21:47Z para Wesley/Matheus, status `SENT`, provider message id registrado no banco.
 - Teste manual controlado: limitador `DAILY_BATCH_MAX_CLIENTS_PER_CITY` implementado e testado. O teste confirmou isolamento de erro por item em Aparecida, mas uma retomada com limite restaurado expandiu o batch manual; a execução foi contida, jobs do batch foram removidos da fila e o batch manual foi encerrado como `COMPLETED_WITH_ERRORS` sem apagar dados.
 - Sete lotes sintéticos antigos com prefixo `batch-summary-*` estavam com cabeçalho `RUNNING` embora seus itens já estivessem em revisão manual; os cabeçalhos foram fechados como `COMPLETED_WITH_ERRORS` com motivo `STALE_TEST_RUN_CLOSED` para remover execução fantasma do painel operacional.
+
+## Liberação final de produção 2026-07-02
+
+- Usuário confirmou validação manual dos 164 clientes aptos e aprovou os cadastros/e-mails para produção.
+- Branch `release/production-daily-run-readiness` publicada no GitHub via SSH; commit base publicado: `4deac9c chore: prepare daily production run and client email readiness`.
+- `.env` local preservado e atualizado para produção total: `CLIENT_EMAIL_SENDING_ENABLED=true`, `CLIENT_EMAIL_ALLOW_REAL_RECIPIENTS=true`, `CLIENT_EMAIL_DRY_RUN=false`.
+- Scheduler diário confirmado ativo em `0 9 * * *`, timezone `America/Sao_Paulo`, com resumo operacional real para Wesley/Matheus.
+- Stack Docker recriada com build, migrations sem pendências e seed executado com sucesso.
+- Validação final: API, frontend, worker, PostgreSQL e Redis saudáveis; `/health` e `/ready` HTTP 200; worker health saudável, heartbeat fresco, `consultation.active=0`, `consultation.waiting=0`, `dailyBatch.active=0`, `dailyBatch.waiting=0` e DLQ visível.
+- Frontend validado com Dashboard e Observabilidade HTTP 200; seções operacionais `Execucao diaria` e `Resumo por e-mail` presentes no componente operacional.
+- Resumo operacional final enviado em 2026-07-02T01:06:41Z para Wesley/Matheus, status `SENT`, provedor `locaweb`, `providerMessageId=143`, confirmando scheduler ativo, envio real de clientes liberado, 164 clientes aptos e serviços saudáveis.
+- Nenhum lote geral manual foi disparado na liberação final; a execução geral permanece automática às 09:00 `America/Sao_Paulo`.
+- Status final: **PRODUCTION_READY_WITH_MONITORING**. Recomenda-se acompanhar a primeira execução diária real e eventuais bounces do provedor de e-mail.
