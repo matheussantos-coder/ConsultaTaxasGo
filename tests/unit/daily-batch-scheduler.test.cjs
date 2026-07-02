@@ -76,6 +76,56 @@ test("daily batch processa Aparecida antes de Goiania", async () => {
   ]);
 });
 
+test("daily batch respeita DAILY_BATCH_MAX_CLIENTS_PER_CITY ao criar itens", async () => {
+  const previous = process.env.DAILY_BATCH_MAX_CLIENTS_PER_CITY;
+  process.env.DAILY_BATCH_MAX_CLIENTS_PER_CITY = "1";
+  const upserts = [];
+  const findManyCalls = [];
+  const prisma = {
+    dailyBatchRun: {
+      findUniqueOrThrow: async () => ({ id: "batch-1", tenantId: "tenant", workspaceId: "workspace" }),
+      update: async ({ data }) => data
+    },
+    clientProviderAccount: {
+      findMany: async (args) => {
+        findManyCalls.push(args);
+        return [
+          {
+            id: `account-${args.where.provider.code}`,
+            tenantId: "tenant",
+            workspaceId: "workspace",
+            clientId: `client-${args.where.provider.code}`,
+            providerId: `provider-${args.where.provider.code}`,
+            municipalRegistration: "123456",
+            provider: { code: args.where.provider.code },
+            client: { id: `client-${args.where.provider.code}` }
+          }
+        ];
+      }
+    },
+    dailyBatchItem: {
+      upsert: async (args) => {
+        upserts.push(args);
+        return args.create;
+      }
+    }
+  };
+  const service = new DailyBatchProcessorService(prisma, {}, { isAutomaticEnabled: () => false });
+
+  try {
+    await service.ensureItems("batch-1");
+
+    assert.equal(findManyCalls.length, 2);
+    assert.equal(findManyCalls[0].take, 1);
+    assert.equal(findManyCalls[1].take, 1);
+    assert.equal(upserts.length, 2);
+    assert.equal(upserts[0].create.metadata.maxClientsPerCity, 1);
+  } finally {
+    if (previous === undefined) delete process.env.DAILY_BATCH_MAX_CLIENTS_PER_CITY;
+    else process.env.DAILY_BATCH_MAX_CLIENTS_PER_CITY = previous;
+  }
+});
+
 test("falha em um cliente nao trava os demais e vira revisao manual", async () => {
   const marked = [];
   const enqueued = [];

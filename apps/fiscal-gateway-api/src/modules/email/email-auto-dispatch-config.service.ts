@@ -10,6 +10,18 @@ export class EmailAutoDispatchConfigService {
     return this.readBoolean("EMAIL_AUTO_DISPATCH_SEND_ENABLED", false);
   }
 
+  isClientEmailSendingEnabled() {
+    return this.readBoolean("CLIENT_EMAIL_SENDING_ENABLED", false);
+  }
+
+  isClientEmailDryRunEnabled() {
+    return this.readBoolean("CLIENT_EMAIL_DRY_RUN", true);
+  }
+
+  isClientEmailRealRecipientsAllowed() {
+    return this.readBoolean("CLIENT_EMAIL_ALLOW_REAL_RECIPIENTS", false);
+  }
+
   resolveTemplateKey() {
     return (process.env.EMAIL_AUTO_DISPATCH_TEMPLATE ?? "municipal_debts_found").trim() || "municipal_debts_found";
   }
@@ -35,6 +47,9 @@ export class EmailAutoDispatchConfigService {
       realSendEnabled: this.readBoolean("EMAIL_REAL_SEND_ENABLED", false),
       testModeEnabled: this.isTestModeEnabled(),
       testRecipient: this.getTestRecipient(),
+      clientEmailSendingEnabled: this.isClientEmailSendingEnabled(),
+      clientEmailDryRun: this.isClientEmailDryRunEnabled(),
+      clientEmailAllowRealRecipients: this.isClientEmailRealRecipientsAllowed(),
       fromEmail: this.getFromAddress(),
       attachmentSupport: (process.env.LOCAWEB_SMTP_ATTACHMENT_SUPPORT ?? "false").trim()
     };

@@ -519,12 +519,18 @@ test("EmailDispatchSenderService em dry-run nao chama HTTP e sobrescreve destina
     mode: process.env.EMAIL_DELIVERY_MODE,
     testMode: process.env.EMAIL_TEST_MODE,
     testRecipient: process.env.EMAIL_TEST_RECIPIENT,
-    attachmentSupport: process.env.LOCAWEB_SMTP_ATTACHMENT_SUPPORT
+    attachmentSupport: process.env.LOCAWEB_SMTP_ATTACHMENT_SUPPORT,
+    clientSendingEnabled: process.env.CLIENT_EMAIL_SENDING_ENABLED,
+    clientDryRun: process.env.CLIENT_EMAIL_DRY_RUN,
+    clientAllowRealRecipients: process.env.CLIENT_EMAIL_ALLOW_REAL_RECIPIENTS
   };
   process.env.EMAIL_DELIVERY_MODE = "dry-run";
   process.env.EMAIL_TEST_MODE = "true";
   process.env.EMAIL_TEST_RECIPIENT = "matheus.santos@imobi.tech";
   process.env.LOCAWEB_SMTP_ATTACHMENT_SUPPORT = "false";
+  process.env.CLIENT_EMAIL_SENDING_ENABLED = "false";
+  process.env.CLIENT_EMAIL_DRY_RUN = "true";
+  process.env.CLIENT_EMAIL_ALLOW_REAL_RECIPIENTS = "false";
 
   let providerCalled = false;
   const prisma = createBasePrismaMock();
@@ -608,6 +614,9 @@ test("EmailDispatchSenderService em dry-run nao chama HTTP e sobrescreve destina
     process.env.EMAIL_TEST_MODE = previous.testMode;
     process.env.EMAIL_TEST_RECIPIENT = previous.testRecipient;
     process.env.LOCAWEB_SMTP_ATTACHMENT_SUPPORT = previous.attachmentSupport;
+    process.env.CLIENT_EMAIL_SENDING_ENABLED = previous.clientSendingEnabled;
+    process.env.CLIENT_EMAIL_DRY_RUN = previous.clientDryRun;
+    process.env.CLIENT_EMAIL_ALLOW_REAL_RECIPIENTS = previous.clientAllowRealRecipients;
   }
 });
 
@@ -617,13 +626,19 @@ test("EmailDispatchSenderService bloqueia modo real sem token", async () => {
     realEnabled: process.env.EMAIL_REAL_SEND_ENABLED,
     token: process.env.LOCAWEB_SMTP_TOKEN,
     testMode: process.env.EMAIL_TEST_MODE,
-    testRecipient: process.env.EMAIL_TEST_RECIPIENT
+    testRecipient: process.env.EMAIL_TEST_RECIPIENT,
+    clientSendingEnabled: process.env.CLIENT_EMAIL_SENDING_ENABLED,
+    clientDryRun: process.env.CLIENT_EMAIL_DRY_RUN,
+    clientAllowRealRecipients: process.env.CLIENT_EMAIL_ALLOW_REAL_RECIPIENTS
   };
   process.env.EMAIL_DELIVERY_MODE = "real";
   process.env.EMAIL_REAL_SEND_ENABLED = "true";
   process.env.LOCAWEB_SMTP_TOKEN = "";
   process.env.EMAIL_TEST_MODE = "true";
   process.env.EMAIL_TEST_RECIPIENT = "matheus.santos@imobi.tech";
+  process.env.CLIENT_EMAIL_SENDING_ENABLED = "true";
+  process.env.CLIENT_EMAIL_DRY_RUN = "false";
+  process.env.CLIENT_EMAIL_ALLOW_REAL_RECIPIENTS = "true";
 
   const prisma = createBasePrismaMock();
   prisma.emailDispatch.findFirst = async () => ({
@@ -686,6 +701,9 @@ test("EmailDispatchSenderService bloqueia modo real sem token", async () => {
     process.env.LOCAWEB_SMTP_TOKEN = previous.token;
     process.env.EMAIL_TEST_MODE = previous.testMode;
     process.env.EMAIL_TEST_RECIPIENT = previous.testRecipient;
+    process.env.CLIENT_EMAIL_SENDING_ENABLED = previous.clientSendingEnabled;
+    process.env.CLIENT_EMAIL_DRY_RUN = previous.clientDryRun;
+    process.env.CLIENT_EMAIL_ALLOW_REAL_RECIPIENTS = previous.clientAllowRealRecipients;
   }
 });
 
@@ -695,13 +713,19 @@ test("EmailDispatchSenderService em modo real aceita 201 e falha categorizada 40
     realEnabled: process.env.EMAIL_REAL_SEND_ENABLED,
     token: process.env.LOCAWEB_SMTP_TOKEN,
     testMode: process.env.EMAIL_TEST_MODE,
-    from: process.env.EMAIL_FROM_ADDRESS
+    from: process.env.EMAIL_FROM_ADDRESS,
+    clientSendingEnabled: process.env.CLIENT_EMAIL_SENDING_ENABLED,
+    clientDryRun: process.env.CLIENT_EMAIL_DRY_RUN,
+    clientAllowRealRecipients: process.env.CLIENT_EMAIL_ALLOW_REAL_RECIPIENTS
   };
   process.env.EMAIL_DELIVERY_MODE = "real";
   process.env.EMAIL_REAL_SEND_ENABLED = "true";
   process.env.LOCAWEB_SMTP_TOKEN = "token";
   process.env.EMAIL_TEST_MODE = "false";
   process.env.EMAIL_FROM_ADDRESS = "no-reply@envio.imobitechbrasil.com.br";
+  process.env.CLIENT_EMAIL_SENDING_ENABLED = "true";
+  process.env.CLIENT_EMAIL_DRY_RUN = "false";
+  process.env.CLIENT_EMAIL_ALLOW_REAL_RECIPIENTS = "true";
 
   const baseDispatch = {
     id: "dispatch-1",
@@ -826,6 +850,9 @@ test("EmailDispatchSenderService em modo real aceita 201 e falha categorizada 40
   process.env.LOCAWEB_SMTP_TOKEN = previous.token;
   process.env.EMAIL_TEST_MODE = previous.testMode;
   process.env.EMAIL_FROM_ADDRESS = previous.from;
+  process.env.CLIENT_EMAIL_SENDING_ENABLED = previous.clientSendingEnabled;
+  process.env.CLIENT_EMAIL_DRY_RUN = previous.clientDryRun;
+  process.env.CLIENT_EMAIL_ALLOW_REAL_RECIPIENTS = previous.clientAllowRealRecipients;
 });
 
 test("EmailDispatchStatusService consulta provider e persiste STATUS_POLLED", async () => {

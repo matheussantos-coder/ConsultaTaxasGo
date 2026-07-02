@@ -253,12 +253,32 @@ export class EmailDispatchSenderService {
   }
 
   private resolveDeliveryMode() {
+    if (!this.isClientEmailSendingEnabled() || this.isClientEmailDryRunEnabled()) {
+      return EMAIL_DELIVERY_MODES.DRY_RUN;
+    }
+
     const mode = (process.env.EMAIL_DELIVERY_MODE ?? EMAIL_DELIVERY_MODES.DRY_RUN).trim().toLowerCase();
     if (mode === EMAIL_DELIVERY_MODES.REAL) {
+      if (!this.isClientEmailRealRecipientsAllowed()) {
+        throw new BadRequestException("BLOCKED_CLIENT_REAL_RECIPIENTS_NOT_ALLOWED");
+      }
+
       return EMAIL_DELIVERY_MODES.REAL;
     }
 
     return EMAIL_DELIVERY_MODES.DRY_RUN;
+  }
+
+  private isClientEmailSendingEnabled() {
+    return (process.env.CLIENT_EMAIL_SENDING_ENABLED ?? "false").toLowerCase() === "true";
+  }
+
+  private isClientEmailDryRunEnabled() {
+    return (process.env.CLIENT_EMAIL_DRY_RUN ?? "true").toLowerCase() === "true";
+  }
+
+  private isClientEmailRealRecipientsAllowed() {
+    return (process.env.CLIENT_EMAIL_ALLOW_REAL_RECIPIENTS ?? "false").toLowerCase() === "true";
   }
 
   private isTestModeEnabled() {

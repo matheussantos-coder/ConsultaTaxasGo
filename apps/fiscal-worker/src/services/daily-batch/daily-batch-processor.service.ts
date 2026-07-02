@@ -148,6 +148,7 @@ export class DailyBatchProcessorService {
     let total = 0;
 
     for (const providerCode of DAILY_BATCH_PROVIDER_ORDER) {
+      const maxClientsPerCity = this.resolveMaxClientsPerCity();
       const accounts = await this.prisma.clientProviderAccount.findMany({
         where: {
           tenantId: run.tenantId,
@@ -171,7 +172,8 @@ export class DailyBatchProcessorService {
         },
         orderBy: {
           createdAt: "asc"
-        }
+        },
+        ...(maxClientsPerCity > 0 ? { take: maxClientsPerCity } : {})
       });
 
       for (const account of accounts) {
@@ -190,7 +192,8 @@ export class DailyBatchProcessorService {
             clientProviderAccountId: account.id,
             city: DAILY_BATCH_PROVIDER_CITIES[providerCode],
             metadata: {
-              municipalRegistrationMasked: this.maskIdentifier(account.municipalRegistration)
+              municipalRegistrationMasked: this.maskIdentifier(account.municipalRegistration),
+              maxClientsPerCity: maxClientsPerCity || null
             }
           },
           create: {
@@ -204,7 +207,8 @@ export class DailyBatchProcessorService {
             city: DAILY_BATCH_PROVIDER_CITIES[providerCode],
             status: DailyBatchItemStatus.PENDING,
             metadata: {
-              municipalRegistrationMasked: this.maskIdentifier(account.municipalRegistration)
+              municipalRegistrationMasked: this.maskIdentifier(account.municipalRegistration),
+              maxClientsPerCity: maxClientsPerCity || null
             }
           }
         });
@@ -219,6 +223,11 @@ export class DailyBatchProcessorService {
         pendingCount: total
       }
     });
+  }
+
+  private resolveMaxClientsPerCity() {
+    const value = Number(process.env.DAILY_BATCH_MAX_CLIENTS_PER_CITY ?? "0");
+    return Number.isFinite(value) && value > 0 ? Math.floor(value) : 0;
   }
 
   private async enqueueProviderItems(batchId: string, providerCode: string) {

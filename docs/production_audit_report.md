@@ -242,3 +242,16 @@ curl http://localhost:3001/ready
 ## Recomendação de prontidão
 
 **PARTIALLY_READY** — pronto para nova homologação controlada com poucos clientes autorizados, monitoramento de RSS/Chromium e validação real do portal Goiânia. Ainda não é `PRODUCTION_READY` porque a emissão/PDF real de Goiânia precisa ser reconfirmada externamente.
+
+## Atualização operacional 2026-07-02
+
+- Backup PostgreSQL criado antes de alterações de produção: `/root/backups/consulta-taxas/fiscal_gateway_before_prod_20260702_000821.sql` com 4.0 MiB.
+- VPS atualizada para `origin/fix/daily-batch-summary-email-template` no commit `acaa265`.
+- `.env` local preservado e configurado para scheduler real diário às 09:00 `America/Sao_Paulo`.
+- Código separou flags de envio para clientes (`CLIENT_EMAIL_*`) do resumo operacional (`DAILY_BATCH_SUMMARY_EMAIL_*` + `EMAIL_*`), evitando que `EMAIL_TEST_MODE=false` libere clientes.
+- 165 e-mails de clientes importados por matching exato de nome/razão social; 0 inválidos, 0 ambíguos, 0 não encontrados, 0 conflitos.
+- Prontidão cadastral após importação: 164 clientes aptos para consulta diária e envio de e-mail; 1 pendente (`Usuário Padrão`, sem inscrição municipal).
+- Dry-run cadastral de e-mail para clientes: 164 destinatários candidatos, 0 duplicidades, 0 e-mails de teste/suspeitos. Envio real aos clientes permanece bloqueado por pendência cadastral e validação humana.
+- Resumo operacional real enviado em 2026-07-02T00:21:47Z para Wesley/Matheus, status `SENT`, provider message id registrado no banco.
+- Teste manual controlado: limitador `DAILY_BATCH_MAX_CLIENTS_PER_CITY` implementado e testado. O teste confirmou isolamento de erro por item em Aparecida, mas uma retomada com limite restaurado expandiu o batch manual; a execução foi contida, jobs do batch foram removidos da fila e o batch manual foi encerrado como `COMPLETED_WITH_ERRORS` sem apagar dados.
+- Sete lotes sintéticos antigos com prefixo `batch-summary-*` estavam com cabeçalho `RUNNING` embora seus itens já estivessem em revisão manual; os cabeçalhos foram fechados como `COMPLETED_WITH_ERRORS` com motivo `STALE_TEST_RUN_CLOSED` para remover execução fantasma do painel operacional.
